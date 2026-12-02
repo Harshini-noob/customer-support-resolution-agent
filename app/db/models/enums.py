@@ -1,0 +1,60 @@
+from enum import StrEnum
+
+
+class OrderStatus(StrEnum):
+    PENDING = "pending"
+    PAID = "paid"
+    PROCESSING = "processing"
+    SHIPPED = "shipped"
+    DELIVERED = "delivered"
+    CANCELLED = "cancelled"
+    REFUNDED = "refunded"
+
+
+class ReturnStatus(StrEnum):
+    REQUESTED = "requested"
+    APPROVED = "approved"
+    IN_TRANSIT = "in_transit"
+    RECEIVED = "received"
+    COMPLETED = "completed"
+    REJECTED = "rejected"
+
+
+class InspectionStatus(StrEnum):
+    PENDING = "pending"
+    IN_PROGRESS = "in_progress"
+    PASSED = "passed"
+    FAILED = "failed"
+    DAMAGED = "damaged"
+
+
+class PaymentStatus(StrEnum):
+    PENDING = "pending"
+    AUTHORIZED = "authorized"
+    CAPTURED = "captured"
+    FAILED = "failed"
+    REFUNDED = "refunded"
+    PARTIALLY_REFUNDED = "partially_refunded"
+
+
+class TicketCategory(StrEnum):
+    ORDER_ISSUE = "order_issue"
+    RETURN_REQUEST = "return_request"
+    REFUND_REQUEST = "refund_request"
+    WARRANTY = "warranty"
+    DAMAGED_ITEM = "damaged_item"
+    BILLING = "billing"
+    GENERAL = "general"
+
+
+class TicketStatus(StrEnum):
+    OPEN = "open"
+    IN_PROGRESS = "in_progress"
+    AWAITING_APPROVAL = "awaiting_approval"
+    RESOLVED = "resolved"
+    CLOSED = "closed"
+
+
+def enum_values(enum_cls: type[StrEnum]) -> list[str]:
+    """Return StrEnum .value strings so SQLAlchemy persists lowercase values."""
+    return [member.value for member in enum_cls]

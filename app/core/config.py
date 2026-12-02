@@ -11,9 +11,12 @@ class Settings(BaseSettings):
     APP_ENV: str = "development"
     DEBUG: bool = True
 
-    DATABASE_URL: SecretStr = SecretStr(
-        "postgresql+psycopg://postgres:postgres@localhost:5432/resolveai"
-    )
+    POSTGRES_HOST: str = "127.0.0.1"
+    POSTGRES_PORT: int = 5432
+    POSTGRES_DB: str = "resolveai"
+    POSTGRES_USER: str = "resolveai_user"
+    POSTGRES_PASSWORD: SecretStr | None = None
+    DATABASE_URL: SecretStr | None = None
 
     LLM_PROVIDER: str = "openai"
     LLM_MODEL: str = "gpt-4o-mini"
