@@ -1,0 +1,261 @@
+[
+  {
+    "query_id": "EVAL-001",
+    "query_category": "return_eligibility",
+    "query": "How many days after delivery can I return an electronics purchase?",
+    "expected_relevant": [
+      {"policy_id": "POL-RET-001", "section": "1. Eligibility Window", "chunk_index": 0, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-002",
+    "query_category": "return_eligibility",
+    "query": "Can I return an order if the delivery timestamp is missing?",
+    "expected_relevant": [
+      {"policy_id": "POL-RET-001", "section": "2. Mandatory Conditions", "chunk_index": 1, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-003",
+    "query_category": "return_eligibility",
+    "query": "Can I open a second return request while one return is already in transit?",
+    "expected_relevant": [
+      {"policy_id": "POL-RET-001", "section": "2. Mandatory Conditions", "chunk_index": 1, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-004",
+    "query_category": "return_eligibility",
+    "query": "What happens if I request a return after the 30-day window has expired?",
+    "expected_relevant": [
+      {"policy_id": "POL-RET-001", "section": "3. Exceptions", "chunk_index": 2, "grade": 2},
+      {"policy_id": "POL-RET-001", "section": "1. Eligibility Window", "chunk_index": 0, "grade": 1}
+    ]
+  },
+  {
+    "query_id": "EVAL-005",
+    "query_category": "return_eligibility",
+    "query": "Can an order with a completed return be returned again?",
+    "expected_relevant": [
+      {"policy_id": "POL-RET-001", "section": "2. Mandatory Conditions", "chunk_index": 1, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-006",
+    "query_category": "refund_processing",
+    "query": "Are refunds calculated in paise without floating-point rounding?",
+    "expected_relevant": [
+      {"policy_id": "POL-REF-001", "section": "1. Minor-Unit Accounting", "chunk_index": 0, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-007",
+    "query_category": "refund_processing",
+    "query": "Do failed or pending payment attempts count toward my refundable balance?",
+    "expected_relevant": [
+      {"policy_id": "POL-REF-001", "section": "2. Refundable Balance", "chunk_index": 1, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-008",
+    "query_category": "refund_processing",
+    "query": "How are partial refunds allocated across multiple captured payments?",
+    "expected_relevant": [
+      {"policy_id": "POL-REF-001", "section": "3. Allocation & Approval", "chunk_index": 2, "grade": 2},
+      {"policy_id": "POL-REF-001", "section": "2. Refundable Balance", "chunk_index": 1, "grade": 1}
+    ]
+  },
+  {
+    "query_id": "EVAL-009",
+    "query_category": "refund_processing",
+    "query": "Does a refund proposal require human approval before payment execution?",
+    "expected_relevant": [
+      {"policy_id": "POL-REF-001", "section": "3. Allocation & Approval", "chunk_index": 2, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-010",
+    "query_category": "refund_processing",
+    "query": "Can cumulative refunds exceed the original captured payment amount?",
+    "expected_relevant": [
+      {"policy_id": "POL-REF-001", "section": "2. Refundable Balance", "chunk_index": 1, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-011",
+    "query_category": "damaged_product",
+    "query": "My monitor arrived physically damaged in transit, what should I do?",
+    "expected_relevant": [
+      {"policy_id": "POL-DMG-001", "section": "1. Reporting Transit Damage", "chunk_index": 0, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-012",
+    "query_category": "damaged_product",
+    "query": "What are the warehouse inspection statuses for a damaged return?",
+    "expected_relevant": [
+      {"policy_id": "POL-DMG-001", "section": "2. Warehouse Inspection", "chunk_index": 1, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-013",
+    "query_category": "damaged_product",
+    "query": "My device was dead on arrival, what ticket category should be used?",
+    "expected_relevant": [
+      {"policy_id": "POL-DMG-001", "section": "1. Reporting Transit Damage", "chunk_index": 0, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-014",
+    "query_category": "damaged_product",
+    "query": "Do refunds for damaged items require inspection verification?",
+    "expected_relevant": [
+      {"policy_id": "POL-DMG-001", "section": "2. Warehouse Inspection", "chunk_index": 1, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-015",
+    "query_category": "replacement_conditions",
+    "query": "When does a defective product qualify for warranty repair or replacement instead of a refund?",
+    "expected_relevant": [
+      {"policy_id": "POL-WAR-001", "section": "1. Scope", "chunk_index": 0, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-016",
+    "query_category": "replacement_conditions",
+    "query": "Can I get a warranty replacement if I spilled liquid on my laptop?",
+    "expected_relevant": [
+      {"policy_id": "POL-WAR-001", "section": "2. Exclusions", "chunk_index": 1, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-017",
+    "query_category": "replacement_conditions",
+    "query": "Are manufacturing defects after 30 days covered by replacement?",
+    "expected_relevant": [
+      {"policy_id": "POL-WAR-001", "section": "1. Scope", "chunk_index": 0, "grade": 2},
+      {"policy_id": "POL-RET-001", "section": "1. Eligibility Window", "chunk_index": 0, "grade": 1}
+    ]
+  },
+  {
+    "query_id": "EVAL-018",
+    "query_category": "order_cancellation",
+    "query": "Can I cancel an order that is still in paid or processing status?",
+    "expected_relevant": [
+      {"policy_id": "POL-CAN-001", "section": "1. Pre-Shipment Cancellations", "chunk_index": 0, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-019",
+    "query_category": "order_cancellation",
+    "query": "Can I cancel my order after it has already been shipped?",
+    "expected_relevant": [
+      {"policy_id": "POL-CAN-001", "section": "2. Post-Shipment Orders", "chunk_index": 1, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-020",
+    "query_category": "order_cancellation",
+    "query": "What policy applies if I want to cancel a delivered order?",
+    "expected_relevant": [
+      {"policy_id": "POL-CAN-001", "section": "2. Post-Shipment Orders", "chunk_index": 1, "grade": 2},
+      {"policy_id": "POL-RET-001", "section": "1. Eligibility Window", "chunk_index": 0, "grade": 1}
+    ]
+  },
+  {
+    "query_id": "EVAL-021",
+    "query_category": "warranty_coverage",
+    "query": "What is excluded from standard hardware warranty coverage?",
+    "expected_relevant": [
+      {"policy_id": "POL-WAR-001", "section": "2. Exclusions", "chunk_index": 1, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-022",
+    "query_category": "warranty_coverage",
+    "query": "Does warranty cover unauthorized modifications to hardware?",
+    "expected_relevant": [
+      {"policy_id": "POL-WAR-001", "section": "2. Exclusions", "chunk_index": 1, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-023",
+    "query_category": "warranty_coverage",
+    "query": "How are hardware defects handled after the return window closes?",
+    "expected_relevant": [
+      {"policy_id": "POL-WAR-001", "section": "1. Scope", "chunk_index": 0, "grade": 2}
+    ]
+  },
+  {
+    "query_id": "EVAL-024",
+    "query_category": "multi_policy",
+    "query": "I received a damaged item within 30 days; how do inspection and refund approval work?",
+    "expected_relevant": [
+      {"policy_id": "POL-DMG-001", "section": "2. Warehouse Inspection", "chunk_index": 1, "grade": 2},
+      {"policy_id": "POL-REF-001", "section": "3. Allocation & Approval", "chunk_index": 2, "grade": 2},
+      {"policy_id": "POL-RET-001", "section": "1. Eligibility Window", "chunk_index": 0, "grade": 1}
+    ]
+  },
+  {
+    "query_id": "EVAL-025",
+    "query_category": "multi_policy",
+    "query": "My order already shipped so I cannot cancel it; how long do I have to return it and get a refund?",
+    "expected_relevant": [
+      {"policy_id": "POL-CAN-001", "section": "2. Post-Shipment Orders", "chunk_index": 1, "grade": 2},
+      {"policy_id": "POL-RET-001", "section": "1. Eligibility Window", "chunk_index": 0, "grade": 2},
+      {"policy_id": "POL-REF-001", "section": "3. Allocation & Approval", "chunk_index": 2, "grade": 1}
+    ]
+  },
+  {
+    "query_id": "EVAL-026",
+    "query_category": "multi_policy",
+    "query": "My headphones broke 45 days after delivery; can I return them for a refund or use warranty?",
+    "expected_relevant": [
+      {"policy_id": "POL-WAR-001", "section": "1. Scope", "chunk_index": 0, "grade": 2},
+      {"policy_id": "POL-RET-001", "section": "3. Exceptions", "chunk_index": 2, "grade": 1}
+    ]
+  },
+  {
+    "query_id": "EVAL-027",
+    "query_category": "ambiguous",
+    "query": "Can I get my money back?",
+    "expected_relevant": [
+      {"policy_id": "POL-REF-001", "section": "2. Refundable Balance", "chunk_index": 1, "grade": 1},
+      {"policy_id": "POL-RET-001", "section": "1. Eligibility Window", "chunk_index": 0, "grade": 1}
+    ]
+  },
+  {
+    "query_id": "EVAL-028",
+    "query_category": "ambiguous",
+    "query": "There is a problem with my recent electronics order.",
+    "expected_relevant": [
+      {"policy_id": "POL-RET-001", "section": "1. Eligibility Window", "chunk_index": 0, "grade": 1},
+      {"policy_id": "POL-DMG-001", "section": "1. Reporting Transit Damage", "chunk_index": 0, "grade": 1}
+    ]
+  },
+  {
+    "query_id": "EVAL-029",
+    "query_category": "no_relevant_evidence",
+    "query": "What are your retail store holiday opening hours in Mumbai?",
+    "expected_relevant": []
+  },
+  {
+    "query_id": "EVAL-030",
+    "query_category": "no_relevant_evidence",
+    "query": "Do you offer complimentary gift wrapping for birthday orders?",
+    "expected_relevant": []
+  },
+  {
+    "query_id": "EVAL-031",
+    "query_category": "no_relevant_evidence",
+    "query": "How do I redeem my loyalty reward points at checkout?",
+    "expected_relevant": []
+  },
+  {
+    "query_id": "EVAL-032",
+    "query_category": "no_relevant_evidence",
+    "query": "What international customs duty rates apply to shipments to Germany?",
+    "expected_relevant": []
+  }
+]

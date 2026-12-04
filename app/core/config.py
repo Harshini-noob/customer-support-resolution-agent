@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     APP_NAME: str = "ResolveAI"
     APP_ENV: str = "development"
     DEBUG: bool = True
+    RETURN_WINDOW_DAYS: int = 30
+    POLICY_CHUNK_MAX_TOKENS: int = 180
+    POLICY_CHUNK_OVERLAP_TOKENS: int = 30
 
     POSTGRES_HOST: str = "127.0.0.1"
     POSTGRES_PORT: int = 5432
@@ -18,9 +21,23 @@ class Settings(BaseSettings):
     POSTGRES_PASSWORD: SecretStr | None = None
     DATABASE_URL: SecretStr | None = None
 
-    LLM_PROVIDER: str = "openai"
-    LLM_MODEL: str = "gpt-4o-mini"
+    LLM_PROVIDER: str = "ollama"
+    LLM_MODEL: str = "qwen2.5:3b"
     LLM_API_KEY: SecretStr | None = None
+    LLM_TIMEOUT_SECONDS: float = 60.0
+    LLM_TEMPERATURE: float = 0.0
+    LLM_MAX_TOKENS: int = 512
+    LLM_STRUCTURED_MAX_RETRIES: int = 2
+
+    EMBEDDING_PROVIDER: str = "ollama"
+    EMBEDDING_MODEL: str = "nomic-embed-text"
+    EMBEDDING_DIMENSION: int = 768
+    EMBEDDING_API_KEY: SecretStr | None = None
+    EMBEDDING_BATCH_SIZE: int = 16
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_TIMEOUT_SECONDS: float = 30.0
+    POLICY_RETRIEVAL_TOP_K: int = 5
+    POLICY_RETRIEVAL_MAX_DISTANCE: float = 0.85
 
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -55,6 +55,20 @@ class TicketStatus(StrEnum):
     CLOSED = "closed"
 
 
+class PolicyCategory(StrEnum):
+    RETURN = "return"
+    REFUND = "refund"
+    DAMAGED_PRODUCT = "damaged_product"
+    CANCELLATION = "cancellation"
+    WARRANTY = "warranty"
+
+
+class PolicyStatus(StrEnum):
+    DRAFT = "draft"
+    PUBLISHED = "published"
+    ARCHIVED = "archived"
+
+
 def enum_values(enum_cls: type[StrEnum]) -> list[str]:
     """Return StrEnum .value strings so SQLAlchemy persists lowercase values."""
     return [member.value for member in enum_cls]

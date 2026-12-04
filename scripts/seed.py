@@ -120,6 +120,7 @@ def seed_database(session: Session) -> SeedSummary:
             "status": OrderStatus.DELIVERED,
             "currency": "INR",
             "created_at": now - timedelta(days=8),
+            "delivered_at": now - timedelta(days=5),
             "items": [
                 ("SKU-MON-27QHD", "PixelEdge 27-inch QHD Monitor", 1, 2499900),
                 ("SKU-CBL-USBC2M", "Braided USB-C 100W Cable (2m)", 2, 99900),
@@ -139,6 +140,7 @@ def seed_database(session: Session) -> SeedSummary:
             "status": OrderStatus.DELIVERED,
             "currency": "INR",
             "created_at": now - timedelta(days=45),
+            "delivered_at": now - timedelta(days=42),
             "items": [
                 ("SKU-EAR-TWS02", "AeroBuds Pro Wireless Earbuds", 1, 699900),
             ],
@@ -157,12 +159,13 @@ def seed_database(session: Session) -> SeedSummary:
             "status": OrderStatus.DELIVERED,
             "currency": "INR",
             "created_at": now - timedelta(days=12),
+            "delivered_at": now - timedelta(days=9),
             "items": [
                 ("SKU-CAM-4KWEB", "StreamCam 4K Webcam", 1, 1199900),
                 ("SKU-LGT-RING10", "DeskGlow 10-inch Ring Light", 1, 299900),
             ],
             "payments": [
-                ("pay_seed_o5_part_refund", PaymentStatus.PARTIALLY_REFUNDED, 1499800),
+                ("pay_seed_o5_part_refund", PaymentStatus.PARTIALLY_REFUNDED, 1499800, 299900),
             ],
             "return": (
                 ReturnStatus.COMPLETED,
@@ -191,6 +194,7 @@ def seed_database(session: Session) -> SeedSummary:
             "status": OrderStatus.DELIVERED,
             "currency": "INR",
             "created_at": now - timedelta(days=6),
+            "delivered_at": now - timedelta(days=3),
             "items": [
                 ("SKU-HUB-USB8P", "OmniDock 8-in-1 USB-C Hub", 1, 449900),
                 ("SKU-MOU-ERGO1", "GlidePro Ergonomic Mouse", 1, 349900),
@@ -229,7 +233,7 @@ def seed_database(session: Session) -> SeedSummary:
     for spec in orders_spec:
         customer = customers_by_key[spec["customer_key"]]
         total_amount_minor = sum(qty * price for _, _, qty, price in spec["items"])
-        payment_refs = [ref for ref, _, _ in spec["payments"]]
+        payment_refs = [p[0] for p in spec["payments"]]
 
         # Locate existing seeded order via any of its payment references, or by
         # deterministic (customer_id, total_amount_minor, currency) if payments were removed.
@@ -253,12 +257,15 @@ def seed_database(session: Session) -> SeedSummary:
                 status=spec["status"],
                 currency=spec["currency"],
                 total_amount_minor=total_amount_minor,
+                delivered_at=spec.get("delivered_at"),
                 created_at=spec["created_at"],
                 updated_at=spec["created_at"],
             )
             session.add(order)
             session.flush()
             orders_created += 1
+        elif order.delivered_at is None and spec.get("delivered_at") is not None:
+            order.delivered_at = spec["delivered_at"]
 
         orders_by_key[spec["key"]] = order
 
@@ -281,7 +288,9 @@ def seed_database(session: Session) -> SeedSummary:
                 )
                 order_items_created += 1
 
-        for provider_ref, pay_status, amount_minor in spec["payments"]:
+        for payment_entry in spec["payments"]:
+            provider_ref, pay_status, amount_minor = payment_entry[:3]
+            refunded_minor = payment_entry[3] if len(payment_entry) > 3 else 0
             existing_pay = session.scalar(
                 select(Payment).where(Payment.provider_reference == provider_ref)
             )
@@ -292,11 +301,17 @@ def seed_database(session: Session) -> SeedSummary:
                         provider_reference=provider_ref,
                         status=pay_status,
                         amount_minor=amount_minor,
+                        refunded_amount_minor=refunded_minor,
                         currency=spec["currency"],
                         created_at=spec["created_at"],
                     )
                 )
                 payments_created += 1
+            elif (
+                refunded_minor > 0
+                and existing_pay.refunded_amount_minor == 0
+            ):
+                existing_pay.refunded_amount_minor = refunded_minor
 
         if spec["return"] is not None:
             ret_status, insp_status, received_at = spec["return"]

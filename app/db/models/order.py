@@ -44,6 +44,9 @@ class Order(Base):
     )
     currency: Mapped[str] = mapped_column(String(3), default="USD", nullable=False)
     total_amount_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    delivered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

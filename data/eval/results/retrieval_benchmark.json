@@ -1,0 +1,4143 @@
+{
+  "generated_at": "2026-12-03T13:32:24.753974+00:00",
+  "provider_model": "benchmark-lexical-v1",
+  "dimension": 1536,
+  "dataset_size": 32,
+  "configurations": {
+    "k3_default": {
+      "top_k": 3,
+      "max_cosine_distance": 0.85,
+      "max_chunks_per_section": 1,
+      "total_queries": 32,
+      "in_scope_queries": 28,
+      "out_of_scope_queries": 4,
+      "mean_precision_at_k": 0.2738095238095238,
+      "mean_recall_at_k": 0.6488095238095238,
+      "mrr": 0.630952380952381,
+      "hit_rate_at_k": 0.75,
+      "mean_ndcg_at_k": 0.6097309068394826,
+      "out_of_scope_rejection_rate": 0.0,
+      "elapsed_ms": 409.43310000147903,
+      "per_query": [
+        {
+          "query_id": "EVAL-001",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-RET-001:2",
+            "POL-WAR-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-002",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-REF-001:0",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.3333333333333333,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.5,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-003",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-DMG-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-004",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:0",
+            "POL-RET-001:2"
+          ],
+          "expected_keys": [
+            "POL-RET-001:2",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.6666666666666666,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.58688267143572,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-005",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-CAN-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-006",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:0",
+            "POL-REF-001:1",
+            "POL-REF-001:2"
+          ],
+          "expected_keys": [
+            "POL-REF-001:0"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-007",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-REF-001:0",
+            "POL-CAN-001:0"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-008",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-REF-001:1"
+          ],
+          "expected_keys": [
+            "POL-REF-001:2",
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.6666666666666666,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.9639404333166532,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-009",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-WAR-001:0"
+          ],
+          "expected_keys": [
+            "POL-REF-001:2"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-010",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:2"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-011",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-DMG-001:0",
+            "POL-CAN-001:1",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-012",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:1",
+            "POL-RET-001:2"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-013",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-DMG-001:0",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.6309297535714574,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-014",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-DMG-001:1",
+            "POL-DMG-001:0",
+            "POL-CAN-001:0"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-015",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:0",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-016",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-DMG-001:0",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-017",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-REF-001:2",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.8262346571285599,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-018",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-REF-001:0",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:0"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-019",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-DMG-001:0",
+            "POL-DMG-001:1",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-020",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 0.3333333333333333,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.41311732856427996,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-021",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-WAR-001:1",
+            "POL-WAR-001:0",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-022",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-RET-001:1",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-023",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.6309297535714574,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-024",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-DMG-001:1",
+            "POL-DMG-001:0",
+            "POL-RET-001:2"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.5562983930884396,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-025",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:1",
+            "POL-DMG-001:0"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1",
+            "POL-RET-001:0",
+            "POL-REF-001:2"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.35098520806348704,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-026",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-RET-001:1",
+            "POL-REF-001:2"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:2"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-027",
+          "query_category": "ambiguous",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-CAN-001:1",
+            "POL-DMG-001:0"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-028",
+          "query_category": "ambiguous",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [
+            "POL-RET-001:0",
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.3333333333333333,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.6131471927654584,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-029",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-CAN-001:0",
+            "POL-DMG-001:0"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-030",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-031",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-DMG-001:0",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-032",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-CAN-001:1",
+            "POL-REF-001:2",
+            "POL-CAN-001:0"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        }
+      ]
+    },
+    "k5_default": {
+      "top_k": 5,
+      "max_cosine_distance": 0.85,
+      "max_chunks_per_section": 1,
+      "total_queries": 32,
+      "in_scope_queries": 28,
+      "out_of_scope_queries": 4,
+      "mean_precision_at_k": 0.20714285714285716,
+      "mean_recall_at_k": 0.8095238095238095,
+      "mrr": 0.655952380952381,
+      "hit_rate_at_k": 0.8571428571428571,
+      "mean_ndcg_at_k": 0.6708223592595969,
+      "out_of_scope_rejection_rate": 0.0,
+      "elapsed_ms": 699.2052999994485,
+      "per_query": [
+        {
+          "query_id": "EVAL-001",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:2"
+          ],
+          "expected_keys": [
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-002",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-REF-001:0",
+            "POL-RET-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.3333333333333333,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.5,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-003",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-DMG-001:0",
+            "POL-WAR-001:0",
+            "POL-RET-001:2"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-004",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:0",
+            "POL-RET-001:2",
+            "POL-RET-001:1",
+            "POL-CAN-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:2",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.58688267143572,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-005",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-CAN-001:0",
+            "POL-WAR-001:1",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-006",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:0",
+            "POL-REF-001:1",
+            "POL-REF-001:2",
+            "POL-CAN-001:0",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-REF-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-007",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-REF-001:0",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:2"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-008",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-REF-001:1",
+            "POL-WAR-001:0",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-REF-001:2",
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.9639404333166532,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-009",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-RET-001:1",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-REF-001:2"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-010",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-011",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-DMG-001:0",
+            "POL-CAN-001:1",
+            "POL-DMG-001:1",
+            "POL-REF-001:1",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-012",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:1",
+            "POL-RET-001:2",
+            "POL-CAN-001:0",
+            "POL-WAR-001:0"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-013",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-DMG-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:2",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.6309297535714574,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-014",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-DMG-001:1",
+            "POL-DMG-001:0",
+            "POL-CAN-001:0",
+            "POL-REF-001:2",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-015",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:1",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-016",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-DMG-001:0",
+            "POL-DMG-001:1",
+            "POL-REF-001:2",
+            "POL-WAR-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.2,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.38685280723454163,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-017",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-REF-001:2",
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-WAR-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.944847956559586,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-018",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-REF-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-019",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-DMG-001:0",
+            "POL-DMG-001:1",
+            "POL-REF-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.25,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.4306765580733931,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-020",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:0",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.3333333333333333,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.5196610607458307,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-021",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-WAR-001:1",
+            "POL-WAR-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-022",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-WAR-001:1",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.25,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.4306765580733931,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-023",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-RET-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.6309297535714574,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-024",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-DMG-001:1",
+            "POL-DMG-001:0",
+            "POL-RET-001:2",
+            "POL-REF-001:1",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.5562983930884396,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-025",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:1",
+            "POL-DMG-001:0",
+            "POL-REF-001:0",
+            "POL-CAN-001:0"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1",
+            "POL-RET-001:0",
+            "POL-REF-001:2"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.35098520806348704,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-026",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-RET-001:1",
+            "POL-REF-001:2",
+            "POL-REF-001:0",
+            "POL-CAN-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:2"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-027",
+          "query_category": "ambiguous",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-CAN-001:1",
+            "POL-DMG-001:0",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-028",
+          "query_category": "ambiguous",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1",
+            "POL-DMG-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:0",
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.8503449055347546,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-029",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-CAN-001:0",
+            "POL-DMG-001:0",
+            "POL-REF-001:2",
+            "POL-RET-001:2"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-030",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:0",
+            "POL-DMG-001:0",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-031",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-DMG-001:0",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-032",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-CAN-001:1",
+            "POL-REF-001:2",
+            "POL-CAN-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:1"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        }
+      ]
+    },
+    "k10_default": {
+      "top_k": 10,
+      "max_cosine_distance": 0.85,
+      "max_chunks_per_section": 1,
+      "total_queries": 32,
+      "in_scope_queries": 28,
+      "out_of_scope_queries": 4,
+      "mean_precision_at_k": 0.1285714285714286,
+      "mean_recall_at_k": 0.9523809523809524,
+      "mrr": 0.6708333333333334,
+      "hit_rate_at_k": 0.9642857142857143,
+      "mean_ndcg_at_k": 0.7182886271705906,
+      "out_of_scope_rejection_rate": 0.0,
+      "elapsed_ms": 725.5584999984421,
+      "per_query": [
+        {
+          "query_id": "EVAL-001",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:2",
+            "POL-DMG-001:0",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-002",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-REF-001:0",
+            "POL-RET-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:0",
+            "POL-DMG-001:1",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-WAR-001:0",
+            "POL-REF-001:1"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.3333333333333333,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.5,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-003",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-DMG-001:0",
+            "POL-WAR-001:0",
+            "POL-RET-001:2",
+            "POL-CAN-001:0",
+            "POL-REF-001:2",
+            "POL-REF-001:0",
+            "POL-CAN-001:1",
+            "POL-WAR-001:1"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-004",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:0",
+            "POL-RET-001:2",
+            "POL-RET-001:1",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:2",
+            "POL-DMG-001:0",
+            "POL-WAR-001:1",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:2",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.58688267143572,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-005",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-CAN-001:0",
+            "POL-WAR-001:1",
+            "POL-CAN-001:1",
+            "POL-DMG-001:1",
+            "POL-REF-001:2",
+            "POL-REF-001:0",
+            "POL-RET-001:2",
+            "POL-DMG-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-006",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:0",
+            "POL-REF-001:1",
+            "POL-REF-001:2",
+            "POL-CAN-001:0",
+            "POL-DMG-001:1",
+            "POL-RET-001:1",
+            "POL-DMG-001:0",
+            "POL-RET-001:2",
+            "POL-WAR-001:0"
+          ],
+          "expected_keys": [
+            "POL-REF-001:0"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-007",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-REF-001:0",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:1",
+            "POL-DMG-001:1",
+            "POL-WAR-001:0",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-008",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-REF-001:1",
+            "POL-WAR-001:0",
+            "POL-DMG-001:1",
+            "POL-RET-001:1",
+            "POL-CAN-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:0",
+            "POL-DMG-001:0"
+          ],
+          "expected_keys": [
+            "POL-REF-001:2",
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.9639404333166532,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-009",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-CAN-001:0",
+            "POL-DMG-001:0",
+            "POL-DMG-001:1",
+            "POL-REF-001:1",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-REF-001:2"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-010",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-DMG-001:1",
+            "POL-RET-001:1",
+            "POL-REF-001:0",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-011",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-DMG-001:0",
+            "POL-CAN-001:1",
+            "POL-DMG-001:1",
+            "POL-REF-001:1",
+            "POL-REF-001:0",
+            "POL-CAN-001:0",
+            "POL-RET-001:1",
+            "POL-WAR-001:0",
+            "POL-REF-001:2"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-012",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:1",
+            "POL-RET-001:2",
+            "POL-CAN-001:0",
+            "POL-WAR-001:0",
+            "POL-DMG-001:1",
+            "POL-DMG-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:2",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.16666666666666666,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.3562071871080222,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-013",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-DMG-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:2",
+            "POL-DMG-001:1",
+            "POL-CAN-001:0",
+            "POL-REF-001:0",
+            "POL-RET-001:1",
+            "POL-WAR-001:1",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.6309297535714574,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-014",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-DMG-001:1",
+            "POL-DMG-001:0",
+            "POL-CAN-001:0",
+            "POL-REF-001:2",
+            "POL-RET-001:1",
+            "POL-RET-001:2",
+            "POL-CAN-001:1",
+            "POL-RET-001:0",
+            "POL-REF-001:1",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-015",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:1",
+            "POL-REF-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:2",
+            "POL-WAR-001:0",
+            "POL-DMG-001:0",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.125,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.3154648767857287,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-016",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-DMG-001:0",
+            "POL-DMG-001:1",
+            "POL-REF-001:2",
+            "POL-WAR-001:1",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:1",
+            "POL-REF-001:0",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.2,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.38685280723454163,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-017",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-REF-001:2",
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-WAR-001:1",
+            "POL-RET-001:2",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:0",
+            "POL-REF-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.944847956559586,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-018",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-REF-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-DMG-001:1",
+            "POL-DMG-001:0",
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-WAR-001:0"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:0"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-019",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-DMG-001:0",
+            "POL-DMG-001:1",
+            "POL-REF-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1",
+            "POL-CAN-001:0",
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-RET-001:0",
+            "POL-REF-001:1"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.25,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.4306765580733931,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-020",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:2",
+            "POL-REF-001:1",
+            "POL-DMG-001:1",
+            "POL-WAR-001:0",
+            "POL-WAR-001:1"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.3333333333333333,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.5196610607458307,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-021",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-WAR-001:1",
+            "POL-WAR-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-REF-001:2",
+            "POL-CAN-001:0",
+            "POL-REF-001:0",
+            "POL-RET-001:2",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-022",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-WAR-001:1",
+            "POL-DMG-001:1",
+            "POL-WAR-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.25,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.4306765580733931,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-023",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-RET-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:0",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-WAR-001:1",
+            "POL-DMG-001:0",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0"
+          ],
+          "precision_at_k": 0.1,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.6309297535714574,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-024",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-DMG-001:1",
+            "POL-DMG-001:0",
+            "POL-RET-001:2",
+            "POL-REF-001:1",
+            "POL-CAN-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:0",
+            "POL-CAN-001:0",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.3,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.8162668114485677,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-025",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:1",
+            "POL-DMG-001:0",
+            "POL-REF-001:0",
+            "POL-CAN-001:0",
+            "POL-RET-001:2",
+            "POL-REF-001:2",
+            "POL-DMG-001:1",
+            "POL-WAR-001:0",
+            "POL-REF-001:1"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1",
+            "POL-RET-001:0",
+            "POL-REF-001:2"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.6666666666666666,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.41279614062886927,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-026",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-RET-001:1",
+            "POL-REF-001:2",
+            "POL-REF-001:0",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:1",
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-DMG-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:2"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.125,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.3356040866885614,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-027",
+          "query_category": "ambiguous",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-CAN-001:1",
+            "POL-DMG-001:0",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-028",
+          "query_category": "ambiguous",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1",
+            "POL-DMG-001:0",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:0",
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.8503449055347546,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-029",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-CAN-001:0",
+            "POL-DMG-001:0",
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-REF-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-030",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:0",
+            "POL-DMG-001:0",
+            "POL-RET-001:1",
+            "POL-WAR-001:0",
+            "POL-REF-001:1",
+            "POL-CAN-001:1",
+            "POL-DMG-001:1",
+            "POL-RET-001:2"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-031",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-DMG-001:0",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-032",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-CAN-001:1",
+            "POL-REF-001:2",
+            "POL-CAN-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:1"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        }
+      ]
+    },
+    "k5_strict_060": {
+      "top_k": 5,
+      "max_cosine_distance": 0.6,
+      "max_chunks_per_section": 1,
+      "total_queries": 32,
+      "in_scope_queries": 28,
+      "out_of_scope_queries": 4,
+      "mean_precision_at_k": 0.15714285714285717,
+      "mean_recall_at_k": 0.630952380952381,
+      "mrr": 0.5684523809523809,
+      "hit_rate_at_k": 0.7142857142857143,
+      "mean_ndcg_at_k": 0.5674998127433374,
+      "out_of_scope_rejection_rate": 0.5,
+      "elapsed_ms": 542.8742000003695,
+      "per_query": [
+        {
+          "query_id": "EVAL-001",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [],
+          "expected_keys": [
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "no_relevant_evidence"
+        },
+        {
+          "query_id": "EVAL-002",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-REF-001:0",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.3333333333333333,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.5,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-003",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-004",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:0",
+            "POL-RET-001:2",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [
+            "POL-RET-001:2",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.58688267143572,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-005",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-CAN-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-006",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:0",
+            "POL-REF-001:1",
+            "POL-REF-001:2"
+          ],
+          "expected_keys": [
+            "POL-REF-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-007",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-008",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-REF-001:1"
+          ],
+          "expected_keys": [
+            "POL-REF-001:2",
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.9639404333166532,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-009",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:2",
+            "POL-RET-001:2"
+          ],
+          "expected_keys": [
+            "POL-REF-001:2"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-010",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-REF-001:2"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-011",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-DMG-001:0",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-012",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:1",
+            "POL-RET-001:2",
+            "POL-CAN-001:0",
+            "POL-WAR-001:0"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-013",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-DMG-001:0",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.6309297535714574,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-014",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-DMG-001:1",
+            "POL-DMG-001:0",
+            "POL-CAN-001:0",
+            "POL-REF-001:2",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-015",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:1",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-016",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "no_relevant_evidence"
+        },
+        {
+          "query_id": "EVAL-017",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-REF-001:2"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.8262346571285599,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-018",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-REF-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-019",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-DMG-001:0",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-020",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 0.3333333333333333,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.41311732856427996,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-021",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-WAR-001:1",
+            "POL-WAR-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-022",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-WAR-001:1",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.25,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.4306765580733931,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-023",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-RET-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.6309297535714574,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-024",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-DMG-001:1",
+            "POL-DMG-001:0"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.5562983930884396,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-025",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:1",
+            "POL-DMG-001:0",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1",
+            "POL-RET-001:0",
+            "POL-REF-001:2"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.35098520806348704,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-026",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:2"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-027",
+          "query_category": "ambiguous",
+          "retrieved_keys": [],
+          "expected_keys": [
+            "POL-REF-001:1",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "no_relevant_evidence"
+        },
+        {
+          "query_id": "EVAL-028",
+          "query_category": "ambiguous",
+          "retrieved_keys": [],
+          "expected_keys": [
+            "POL-RET-001:0",
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "no_relevant_evidence"
+        },
+        {
+          "query_id": "EVAL-029",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-WAR-001:0"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-030",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-CAN-001:0"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-031",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": true,
+          "status": "no_relevant_evidence"
+        },
+        {
+          "query_id": "EVAL-032",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": true,
+          "status": "no_relevant_evidence"
+        }
+      ]
+    },
+    "k5_permissive_120": {
+      "top_k": 5,
+      "max_cosine_distance": 1.2,
+      "max_chunks_per_section": 1,
+      "total_queries": 32,
+      "in_scope_queries": 28,
+      "out_of_scope_queries": 4,
+      "mean_precision_at_k": 0.20714285714285716,
+      "mean_recall_at_k": 0.8095238095238095,
+      "mrr": 0.655952380952381,
+      "hit_rate_at_k": 0.8571428571428571,
+      "mean_ndcg_at_k": 0.6708223592595969,
+      "out_of_scope_rejection_rate": 0.0,
+      "elapsed_ms": 649.924800000008,
+      "per_query": [
+        {
+          "query_id": "EVAL-001",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:2"
+          ],
+          "expected_keys": [
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-002",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-REF-001:0",
+            "POL-RET-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.3333333333333333,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.5,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-003",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-DMG-001:0",
+            "POL-WAR-001:0",
+            "POL-RET-001:2"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-004",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:0",
+            "POL-RET-001:2",
+            "POL-RET-001:1",
+            "POL-CAN-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:2",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.58688267143572,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-005",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-CAN-001:0",
+            "POL-WAR-001:1",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-006",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:0",
+            "POL-REF-001:1",
+            "POL-REF-001:2",
+            "POL-CAN-001:0",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-REF-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-007",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-REF-001:0",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:2"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-008",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-REF-001:1",
+            "POL-WAR-001:0",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-REF-001:2",
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.9639404333166532,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-009",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-RET-001:1",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-REF-001:2"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-010",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-011",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-DMG-001:0",
+            "POL-CAN-001:1",
+            "POL-DMG-001:1",
+            "POL-REF-001:1",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-012",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:1",
+            "POL-RET-001:2",
+            "POL-CAN-001:0",
+            "POL-WAR-001:0"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-013",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-DMG-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:2",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.6309297535714574,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-014",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-DMG-001:1",
+            "POL-DMG-001:0",
+            "POL-CAN-001:0",
+            "POL-REF-001:2",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-015",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:1",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-016",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-DMG-001:0",
+            "POL-DMG-001:1",
+            "POL-REF-001:2",
+            "POL-WAR-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.2,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.38685280723454163,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-017",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-REF-001:2",
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-WAR-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.944847956559586,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-018",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-REF-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-019",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-DMG-001:0",
+            "POL-DMG-001:1",
+            "POL-REF-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.25,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.4306765580733931,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-020",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:0",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.3333333333333333,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.5196610607458307,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-021",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-WAR-001:1",
+            "POL-WAR-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-022",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-WAR-001:1",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.25,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.4306765580733931,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-023",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-RET-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.6309297535714574,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-024",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-DMG-001:1",
+            "POL-DMG-001:0",
+            "POL-RET-001:2",
+            "POL-REF-001:1",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.5562983930884396,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-025",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:1",
+            "POL-DMG-001:0",
+            "POL-REF-001:0",
+            "POL-CAN-001:0"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1",
+            "POL-RET-001:0",
+            "POL-REF-001:2"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.35098520806348704,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-026",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-RET-001:1",
+            "POL-REF-001:2",
+            "POL-REF-001:0",
+            "POL-CAN-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:2"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-027",
+          "query_category": "ambiguous",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-CAN-001:1",
+            "POL-DMG-001:0",
+            "POL-REF-001:0",
+            "POL-REF-001:2"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-028",
+          "query_category": "ambiguous",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1",
+            "POL-DMG-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:0",
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.8503449055347546,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-029",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-CAN-001:0",
+            "POL-DMG-001:0",
+            "POL-REF-001:2",
+            "POL-RET-001:2"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-030",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:0",
+            "POL-DMG-001:0",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-031",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-DMG-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:2",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-032",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-CAN-001:1",
+            "POL-REF-001:2",
+            "POL-CAN-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:1"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        }
+      ]
+    },
+    "k5_dedup_3": {
+      "top_k": 5,
+      "max_cosine_distance": 0.85,
+      "max_chunks_per_section": 3,
+      "total_queries": 32,
+      "in_scope_queries": 28,
+      "out_of_scope_queries": 4,
+      "mean_precision_at_k": 0.20714285714285716,
+      "mean_recall_at_k": 0.8095238095238095,
+      "mrr": 0.655952380952381,
+      "hit_rate_at_k": 0.8571428571428571,
+      "mean_ndcg_at_k": 0.6708223592595969,
+      "out_of_scope_rejection_rate": 0.0,
+      "elapsed_ms": 877.2664000025543,
+      "per_query": [
+        {
+          "query_id": "EVAL-001",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:2"
+          ],
+          "expected_keys": [
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-002",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-REF-001:0",
+            "POL-RET-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.3333333333333333,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.5,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-003",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-DMG-001:0",
+            "POL-WAR-001:0",
+            "POL-RET-001:2"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-004",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:0",
+            "POL-RET-001:2",
+            "POL-RET-001:1",
+            "POL-CAN-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:2",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.58688267143572,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-005",
+          "query_category": "return_eligibility",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-CAN-001:0",
+            "POL-WAR-001:1",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [
+            "POL-RET-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-006",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:0",
+            "POL-REF-001:1",
+            "POL-REF-001:2",
+            "POL-CAN-001:0",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-REF-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-007",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-REF-001:0",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:2"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-008",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-REF-001:1",
+            "POL-WAR-001:0",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-REF-001:2",
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.9639404333166532,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-009",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-RET-001:1",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-REF-001:2"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-010",
+          "query_category": "refund_processing",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-011",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-DMG-001:0",
+            "POL-CAN-001:1",
+            "POL-DMG-001:1",
+            "POL-REF-001:1",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-012",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:1",
+            "POL-RET-001:2",
+            "POL-CAN-001:0",
+            "POL-WAR-001:0"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-013",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-REF-001:1",
+            "POL-DMG-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:2",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.6309297535714574,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-014",
+          "query_category": "damaged_product",
+          "retrieved_keys": [
+            "POL-DMG-001:1",
+            "POL-DMG-001:0",
+            "POL-CAN-001:0",
+            "POL-REF-001:2",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-015",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:1",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-016",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-DMG-001:0",
+            "POL-DMG-001:1",
+            "POL-REF-001:2",
+            "POL-WAR-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.2,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.38685280723454163,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-017",
+          "query_category": "replacement_conditions",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-REF-001:2",
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-WAR-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.944847956559586,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-018",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-REF-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-019",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-DMG-001:0",
+            "POL-DMG-001:1",
+            "POL-REF-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.25,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.4306765580733931,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-020",
+          "query_category": "order_cancellation",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-REF-001:0",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.3333333333333333,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.5196610607458307,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-021",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-WAR-001:1",
+            "POL-WAR-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 1.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-022",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-RET-001:1",
+            "POL-RET-001:0",
+            "POL-WAR-001:1",
+            "POL-DMG-001:1"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:1"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.25,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.4306765580733931,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-023",
+          "query_category": "warranty_coverage",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-WAR-001:0",
+            "POL-RET-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.6309297535714574,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-024",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-DMG-001:1",
+            "POL-DMG-001:0",
+            "POL-RET-001:2",
+            "POL-REF-001:1",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [
+            "POL-DMG-001:1",
+            "POL-REF-001:2",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.5562983930884396,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-025",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-RET-001:1",
+            "POL-CAN-001:1",
+            "POL-DMG-001:0",
+            "POL-REF-001:0",
+            "POL-CAN-001:0"
+          ],
+          "expected_keys": [
+            "POL-CAN-001:1",
+            "POL-RET-001:0",
+            "POL-REF-001:2"
+          ],
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 0.5,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.35098520806348704,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-026",
+          "query_category": "multi_policy",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-RET-001:1",
+            "POL-REF-001:2",
+            "POL-REF-001:0",
+            "POL-CAN-001:0"
+          ],
+          "expected_keys": [
+            "POL-WAR-001:0",
+            "POL-RET-001:2"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-027",
+          "query_category": "ambiguous",
+          "retrieved_keys": [
+            "POL-RET-001:2",
+            "POL-CAN-001:1",
+            "POL-DMG-001:0",
+            "POL-REF-001:0"
+          ],
+          "expected_keys": [
+            "POL-REF-001:1",
+            "POL-RET-001:0"
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-028",
+          "query_category": "ambiguous",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-CAN-001:0",
+            "POL-CAN-001:1",
+            "POL-RET-001:1",
+            "POL-DMG-001:0"
+          ],
+          "expected_keys": [
+            "POL-RET-001:0",
+            "POL-DMG-001:0"
+          ],
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_rate_at_k": 1.0,
+          "ndcg_at_k": 0.8503449055347546,
+          "out_of_scope_correct": null,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-029",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-WAR-001:0",
+            "POL-CAN-001:0",
+            "POL-DMG-001:0",
+            "POL-REF-001:2",
+            "POL-RET-001:2"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-030",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-CAN-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:0",
+            "POL-DMG-001:0",
+            "POL-RET-001:1"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-031",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-RET-001:0",
+            "POL-DMG-001:0",
+            "POL-CAN-001:1"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        },
+        {
+          "query_id": "EVAL-032",
+          "query_category": "no_relevant_evidence",
+          "retrieved_keys": [
+            "POL-CAN-001:1",
+            "POL-REF-001:2",
+            "POL-CAN-001:0",
+            "POL-RET-001:0",
+            "POL-REF-001:1"
+          ],
+          "expected_keys": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_rate_at_k": 0.0,
+          "ndcg_at_k": 0.0,
+          "out_of_scope_correct": false,
+          "status": "evidence_found"
+        }
+      ]
+    }
+  },
+  "exact_vs_hnsw": {
+    "top_k": 5,
+    "dataset_chunk_count": 12,
+    "queries_evaluated": 32,
+    "exact_match_recall_at_k": 1.0,
+    "identical_top_k_count": 32,
+    "exact_elapsed_ms": 728.7924999982351,
+    "hnsw_elapsed_ms": 667.8528000011283
+  }
+}
