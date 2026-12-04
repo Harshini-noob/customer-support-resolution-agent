@@ -69,6 +69,26 @@ class PolicyStatus(StrEnum):
     ARCHIVED = "archived"
 
 
+class ApprovalStatus(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    EXPIRED = "expired"
+    CANCELLED = "cancelled"
+
+
+class ResolutionType(StrEnum):
+    """Supported customer support resolution proposal types."""
+
+    REFUND = "refund"
+    REPLACEMENT = "replacement"
+    CANCELLATION = "cancellation"
+    RETURN_REJECTION = "return_rejection"
+    REQUEST_INFORMATION = "request_information"
+    ESCALATION = "escalation"
+    NO_ACTION = "no_action"
+
+
 def enum_values(enum_cls: type[StrEnum]) -> list[str]:
     """Return StrEnum .value strings so SQLAlchemy persists lowercase values."""
     return [member.value for member in enum_cls]

@@ -1,6 +1,9 @@
 from app.db.base import Base
+from app.db.models.approval_request import ApprovalRequest
+from app.db.models.audit_event import AuditEvent
 from app.db.models.customer import Customer
 from app.db.models.enums import (
+    ApprovalStatus,
     InspectionStatus,
     OrderStatus,
     PaymentStatus,
@@ -19,6 +22,9 @@ from app.db.models.return_request import Return
 from app.db.models.ticket import Ticket
 
 __all__ = [
+    "ApprovalRequest",
+    "ApprovalStatus",
+    "AuditEvent",
     "Base",
     "Customer",
     "InspectionStatus",

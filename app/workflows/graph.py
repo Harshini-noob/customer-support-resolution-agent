@@ -14,6 +14,12 @@ from app.agents.policy_agent_schemas import (
 from app.agents.resolution_agent import ResolutionAgent
 from app.agents.resolution_agent_schemas import ResolutionStatus
 from app.agents.schemas import AgentErrorCode, AgentStatus
+from app.schemas.risk_approval import RiskAssessmentResult
+from app.services.audit_service import AuditService
+from app.services.human_approval_service import HumanApprovalService
+from app.services.outcome_verification_service import OutcomeVerificationService
+from app.services.risk_assessment_service import RiskAssessmentService
+from app.services.safe_execution_service import SafeExecutionService
 from app.workflows.nodes import SupportWorkflowNodes
 from app.workflows.state import (
     SupportWorkflowState,
@@ -108,8 +114,10 @@ def make_policy_router(config: WorkflowConfig):
     return route_after_policy
 
 
-def route_after_resolution(state: SupportWorkflowState) -> str:
-    """Route after resolution_node: failures go to failure_node, others end."""
+def route_after_resolution(
+    state: SupportWorkflowState, *, enable_t8: bool = False
+) -> str:
+    """Route after resolution_node: failures go to failure_node, T8 goes to risk_assessment."""
     if state.get("workflow_status") == WorkflowStatus.FAILED.value:
         return WorkflowRoute.FAIL.value
 
@@ -117,7 +125,38 @@ def route_after_resolution(state: SupportWorkflowState) -> str:
     if not raw_res or raw_res.get("status") == ResolutionStatus.FAILED.value:
         return WorkflowRoute.FAIL.value
 
+    if enable_t8:
+        return WorkflowRoute.RISK_ASSESSMENT.value
+
     return WorkflowRoute.END.value
+
+
+def route_after_risk(state: SupportWorkflowState) -> str:
+    """Route after risk_assessment_node based on deterministic risk classification."""
+    if state.get("workflow_status") == WorkflowStatus.FAILED.value:
+        return WorkflowRoute.FAIL.value
+
+    raw_risk = state.get("risk_assessment")
+    if not raw_risk:
+        return WorkflowRoute.FAIL.value
+
+    risk = RiskAssessmentResult.model_validate(raw_risk)
+    if risk.human_approval_required:
+        return WorkflowRoute.APPROVAL_REQUEST.value
+    if risk.automatic_execution_allowed:
+        return WorkflowRoute.EXECUTE.value
+    return WorkflowRoute.END.value
+
+
+def route_after_execution(state: SupportWorkflowState) -> str:
+    """Route after execution_node."""
+    if state.get("workflow_status") == WorkflowStatus.FAILED.value:
+        return WorkflowRoute.FAIL.value
+    if state.get("workflow_status") == WorkflowStatus.ESCALATED.value:
+        return WorkflowRoute.ESCALATE.value
+    if state.get("execution_result") is None:
+        return WorkflowRoute.FAIL.value
+    return WorkflowRoute.VERIFY.value
 
 
 def build_support_workflow_graph(
@@ -128,13 +167,24 @@ def build_support_workflow_graph(
     checkpointer: BaseCheckpointSaver[Any] | None = None,
     config: WorkflowConfig | None = None,
     interrupt_before: list[str] | None = None,
+    risk_service: RiskAssessmentService | None = None,
+    approval_service: HumanApprovalService | None = None,
+    execution_service: SafeExecutionService | None = None,
+    verification_service: OutcomeVerificationService | None = None,
+    audit_service: AuditService | None = None,
 ):
     """Compile the stateful ResolveAI LangGraph workflow."""
     wf_config = config or WorkflowConfig()
+    enable_t8 = risk_service is not None
     nodes = SupportWorkflowNodes(
         investigation_agent=investigation_agent,
         policy_agent=policy_agent,
         resolution_agent=resolution_agent,
+        risk_service=risk_service,
+        approval_service=approval_service,
+        execution_service=execution_service,
+        verification_service=verification_service,
+        audit_service=audit_service,
     )
 
     builder = StateGraph(SupportWorkflowState)
@@ -143,6 +193,12 @@ def build_support_workflow_graph(
     builder.add_node("resolution_node", nodes.resolution_node)
     builder.add_node("escalation_node", nodes.escalation_node)
     builder.add_node("failure_node", nodes.failure_node)
+
+    if enable_t8:
+        builder.add_node("risk_assessment_node", nodes.risk_assessment_node)
+        builder.add_node("approval_request_node", nodes.approval_request_node)
+        builder.add_node("execution_node", nodes.execution_node)
+        builder.add_node("verification_node", nodes.verification_node)
 
     builder.add_edge(START, "investigation_node")
     builder.add_conditional_edges(
@@ -165,18 +221,54 @@ def build_support_workflow_graph(
             WorkflowRoute.FAIL.value: "failure_node",
         },
     )
-    builder.add_conditional_edges(
-        "resolution_node",
-        route_after_resolution,
-        {
-            WorkflowRoute.FAIL.value: "failure_node",
-            WorkflowRoute.END.value: END,
-        },
-    )
+    if enable_t8:
+        builder.add_conditional_edges(
+            "resolution_node",
+            lambda s: route_after_resolution(s, enable_t8=True),
+            {
+                WorkflowRoute.FAIL.value: "failure_node",
+                WorkflowRoute.RISK_ASSESSMENT.value: "risk_assessment_node",
+            },
+        )
+        builder.add_conditional_edges(
+            "risk_assessment_node",
+            route_after_risk,
+            {
+                WorkflowRoute.FAIL.value: "failure_node",
+                WorkflowRoute.APPROVAL_REQUEST.value: "approval_request_node",
+                WorkflowRoute.EXECUTE.value: "execution_node",
+                WorkflowRoute.END.value: END,
+            },
+        )
+        builder.add_edge("approval_request_node", "execution_node")
+        builder.add_conditional_edges(
+            "execution_node",
+            route_after_execution,
+            {
+                WorkflowRoute.FAIL.value: "failure_node",
+                WorkflowRoute.ESCALATE.value: "escalation_node",
+                WorkflowRoute.VERIFY.value: "verification_node",
+            },
+        )
+        builder.add_edge("verification_node", END)
+    else:
+        builder.add_conditional_edges(
+            "resolution_node",
+            route_after_resolution,
+            {
+                WorkflowRoute.FAIL.value: "failure_node",
+                WorkflowRoute.END.value: END,
+            },
+        )
+
     builder.add_edge("escalation_node", END)
     builder.add_edge("failure_node", END)
 
+    effective_interrupt_before = list(interrupt_before or [])
+    effective_interrupt_after = ["approval_request_node"] if enable_t8 else []
+
     return builder.compile(
         checkpointer=checkpointer,
-        interrupt_before=interrupt_before or [],
+        interrupt_before=effective_interrupt_before,
+        interrupt_after=effective_interrupt_after,
     )

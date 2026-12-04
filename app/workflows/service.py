@@ -18,12 +18,28 @@ from app.agents.resolution_agent import ResolutionAgent
 from app.agents.resolution_agent_schemas import ResolutionAgentResult
 from app.agents.schemas import InvestigationAgentResult
 from app.core.config import settings
+from app.db.models.enums import ApprovalStatus
+from app.integrations.execution_authorization import ExecutionAuthorization
+from app.schemas.risk_approval import (
+    OutcomeVerificationResult,
+    RiskAssessmentResult,
+    SafeExecutionResult,
+    TrustedReviewerContext,
+)
+from app.services.audit_service import AuditService
 from app.services.exceptions import (
     BusinessRuleViolationError,
     OwnershipError,
     ResourceNotFoundError,
     ValidationError,
 )
+from app.services.human_approval_service import (
+    HumanApprovalService,
+    compute_proposal_fingerprint,
+)
+from app.services.outcome_verification_service import OutcomeVerificationService
+from app.services.risk_assessment_service import RiskAssessmentService
+from app.services.safe_execution_service import SafeExecutionService
 from app.tools.context import TrustedCustomerContext
 from app.workflows.graph import build_support_workflow_graph
 from app.workflows.state import (
@@ -73,12 +89,18 @@ class SupportWorkflowService:
         checkpointer: BaseCheckpointSaver[Any],
         config: WorkflowConfig | None = None,
         interrupt_before: list[str] | None = None,
+        risk_service: RiskAssessmentService | None = None,
+        approval_service: HumanApprovalService | None = None,
+        execution_service: SafeExecutionService | None = None,
+        verification_service: OutcomeVerificationService | None = None,
+        audit_service: AuditService | None = None,
     ) -> None:
         self._config = config or WorkflowConfig(
             max_investigation_retries=settings.WORKFLOW_MAX_INVESTIGATION_RETRIES,
             max_policy_retries=settings.WORKFLOW_MAX_POLICY_RETRIES,
             max_graph_steps=settings.WORKFLOW_MAX_GRAPH_STEPS,
         )
+        self._approval_service = approval_service
         self._graph = build_support_workflow_graph(
             investigation_agent=investigation_agent,
             policy_agent=policy_agent,
@@ -86,17 +108,29 @@ class SupportWorkflowService:
             checkpointer=checkpointer,
             config=self._config,
             interrupt_before=interrupt_before,
+            risk_service=risk_service,
+            approval_service=approval_service,
+            execution_service=execution_service,
+            verification_service=verification_service,
+            audit_service=audit_service,
         )
 
     def _runnable_config(
-        self, thread_id: str, context: TrustedCustomerContext
+        self,
+        thread_id: str,
+        context: TrustedCustomerContext,
+        *,
+        execution_authorization: ExecutionAuthorization | None = None,
     ) -> RunnableConfig:
+        configurable: dict[str, Any] = {
+            "thread_id": thread_id,
+            "trusted_customer_context": context,
+        }
+        if execution_authorization is not None:
+            configurable["execution_authorization"] = execution_authorization
         return RunnableConfig(
             recursion_limit=self._config.max_graph_steps,
-            configurable={
-                "thread_id": thread_id,
-                "trusted_customer_context": context,
-            },
+            configurable=configurable,
         )
 
     @staticmethod
@@ -110,6 +144,10 @@ class SupportWorkflowService:
         raw_inv = values.get("investigation_result")
         raw_pol = values.get("policy_result")
         raw_res = values.get("resolution_result")
+        raw_risk = values.get("risk_assessment")
+        raw_exec = values.get("execution_result")
+        raw_ver = values.get("verification_result")
+        raw_apr_status = values.get("approval_status")
 
         status = WorkflowStatus(
             values.get("workflow_status", WorkflowStatus.RUNNING.value)
@@ -142,6 +180,28 @@ class SupportWorkflowService:
             resolution_result=(
                 ResolutionAgentResult.model_validate(raw_res)
                 if raw_res is not None
+                else None
+            ),
+            risk_assessment=(
+                RiskAssessmentResult.model_validate(raw_risk)
+                if raw_risk is not None
+                else None
+            ),
+            approval_id=values.get("approval_id"),
+            approval_status=(
+                ApprovalStatus(raw_apr_status)
+                if raw_apr_status is not None
+                else None
+            ),
+            proposal_fingerprint=values.get("proposal_fingerprint"),
+            execution_result=(
+                SafeExecutionResult.model_validate(raw_exec)
+                if raw_exec is not None
+                else None
+            ),
+            verification_result=(
+                OutcomeVerificationResult.model_validate(raw_ver)
+                if raw_ver is not None
                 else None
             ),
             errors=[
@@ -282,4 +342,126 @@ class SupportWorkflowService:
             thread_id=cleaned_id,
             resumed=True,
             has_pending_next=bool(updated.next),
+        )
+
+    async def approve_workflow_and_resume(
+        self,
+        thread_id: str,
+        *,
+        reviewer: TrustedReviewerContext | None,
+        context: TrustedCustomerContext | None,
+        comments: str | None = None,
+    ) -> WorkflowExecutionResult:
+        """Approve a pending approval-gated workflow and safely resume execution."""
+        verified_ctx = _require_authenticated_context(context)
+        if self._approval_service is None:
+            raise BusinessRuleViolationError("HumanApprovalService is not configured.")
+
+        snapshot = await self._graph.aget_state(
+            {"configurable": {"thread_id": thread_id}}
+        )
+        if not snapshot or not snapshot.values:
+            raise ResourceNotFoundError("WorkflowThread", thread_id)
+        if snapshot.values.get("customer_id") != verified_ctx.customer_id:
+            raise OwnershipError("WorkflowThread", thread_id)
+
+        approval_id = snapshot.values.get("approval_id")
+        if not approval_id:
+            raise BusinessRuleViolationError(
+                f"Workflow thread '{thread_id}' has no pending approval_id."
+            )
+
+        res_result = ResolutionAgentResult.model_validate(
+            snapshot.values["resolution_result"]
+        )
+        risk = RiskAssessmentResult.model_validate(snapshot.values["risk_assessment"])
+        assert res_result.proposal is not None
+        expected_fp = compute_proposal_fingerprint(
+            res_result.proposal,
+            customer_id=verified_ctx.customer_id,
+            workflow_id=thread_id,
+        )
+
+        self._approval_service.approve(
+            approval_id,
+            reviewer=reviewer,
+            customer_id=verified_ctx.customer_id,
+            workflow_id=thread_id,
+            expected_fingerprint=expected_fp,
+            comments=comments,
+        )
+        auth = self._approval_service.authorize_from_approved_record(
+            approval_id,
+            customer_id=verified_ctx.customer_id,
+            workflow_id=thread_id,
+            proposal=res_result.proposal,
+            risk_assessment=risk,
+        )
+
+        run_cfg = self._runnable_config(
+            thread_id, verified_ctx, execution_authorization=auth
+        )
+        await self._graph.ainvoke(None, config=run_cfg)
+        updated = await self._graph.aget_state(
+            {"configurable": {"thread_id": thread_id}}
+        )
+        return self._to_execution_result(
+            updated.values,
+            thread_id=thread_id,
+            resumed=True,
+            has_pending_next=bool(updated.next),
+        )
+
+    async def reject_workflow(
+        self,
+        thread_id: str,
+        *,
+        reviewer: TrustedReviewerContext | None,
+        context: TrustedCustomerContext | None,
+        comments: str | None = None,
+    ) -> WorkflowExecutionResult:
+        """Reject a pending approval-gated workflow without executing any action."""
+        verified_ctx = _require_authenticated_context(context)
+        if self._approval_service is None:
+            raise BusinessRuleViolationError("HumanApprovalService is not configured.")
+
+        snapshot = await self._graph.aget_state(
+            {"configurable": {"thread_id": thread_id}}
+        )
+        if not snapshot or not snapshot.values:
+            raise ResourceNotFoundError("WorkflowThread", thread_id)
+        if snapshot.values.get("customer_id") != verified_ctx.customer_id:
+            raise OwnershipError("WorkflowThread", thread_id)
+
+        approval_id = snapshot.values.get("approval_id")
+        if not approval_id:
+            raise BusinessRuleViolationError(
+                f"Workflow thread '{thread_id}' has no pending approval_id."
+            )
+
+        self._approval_service.reject(
+            approval_id,
+            reviewer=reviewer,
+            customer_id=verified_ctx.customer_id,
+            workflow_id=thread_id,
+            comments=comments,
+        )
+        await self._graph.aupdate_state(
+            {"configurable": {"thread_id": thread_id}},
+            {
+                "approval_status": ApprovalStatus.REJECTED.value,
+                "workflow_status": WorkflowStatus.REJECTED.value,
+                "current_stage": WorkflowStage.COMPLETED.value,
+                "updated_at": datetime.now(UTC).isoformat(),
+            },
+            as_node="approval_request_node",
+        )
+        updated = await self._graph.aget_state(
+            {"configurable": {"thread_id": thread_id}}
+        )
+        return self._to_execution_result(
+            updated.values,
+            thread_id=thread_id,
+            resumed=False,
+            has_pending_next=False,
         )

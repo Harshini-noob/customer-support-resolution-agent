@@ -18,6 +18,7 @@ from app.agents.resolution_agent_schemas import (
     ResolutionAgentRequest,
     ResolutionAgentResult,
     ResolutionStatus,
+    ResolutionType,
 )
 from app.agents.schemas import (
     AgentErrorCode,
@@ -25,8 +26,26 @@ from app.agents.schemas import (
     InvestigationAgentRequest,
     InvestigationAgentResult,
 )
-from app.db.models.enums import PolicyCategory
+from app.db.models.enums import ApprovalStatus, PolicyCategory
+from app.integrations.execution_authorization import (
+    ExecutionAuthorization,
+    issue_execution_authorization,
+)
 from app.schemas.refund import RefundItemRequest
+from app.schemas.risk_approval import (
+    RiskAssessmentResult,
+    SafeExecutionResult,
+    VerificationOutcomeStatus,
+)
+from app.services.audit_service import AuditService
+from app.services.exceptions import BusinessRuleViolationError, OwnershipError
+from app.services.human_approval_service import (
+    HumanApprovalService,
+    compute_proposal_fingerprint,
+)
+from app.services.outcome_verification_service import OutcomeVerificationService
+from app.services.risk_assessment_service import RiskAssessmentService
+from app.services.safe_execution_service import SafeExecutionService
 from app.tools.context import TrustedCustomerContext
 from app.workflows.state import (
     SupportWorkflowState,
@@ -83,10 +102,21 @@ class SupportWorkflowNodes:
         investigation_agent: InvestigationAgent,
         policy_agent: PolicyAgent,
         resolution_agent: ResolutionAgent,
+        *,
+        risk_service: RiskAssessmentService | None = None,
+        approval_service: HumanApprovalService | None = None,
+        execution_service: SafeExecutionService | None = None,
+        verification_service: OutcomeVerificationService | None = None,
+        audit_service: AuditService | None = None,
     ) -> None:
         self._investigation_agent = investigation_agent
         self._policy_agent = policy_agent
         self._resolution_agent = resolution_agent
+        self._risk_service = risk_service
+        self._approval_service = approval_service
+        self._execution_service = execution_service
+        self._verification_service = verification_service
+        self._audit_service = audit_service
 
     async def investigation_node(
         self, state: SupportWorkflowState, config: RunnableConfig
@@ -367,5 +397,330 @@ class SupportWorkflowNodes:
             "completion_metadata": {
                 "completed_at": now,
                 "failed": True,
+            },
+        }
+
+    async def risk_assessment_node(
+        self, state: SupportWorkflowState, config: RunnableConfig
+    ) -> dict[str, Any]:
+        """Run deterministic RiskAssessmentService on the validated resolution."""
+        seq = [*state.get("node_sequence", []), "risk_assessment_node"]
+        errors = list(state.get("errors", []))
+        context, ctx_err = _extract_trusted_context(state, config)
+        if ctx_err is not None or context is None:
+            if ctx_err is not None:
+                errors.append(ctx_err.model_dump(mode="json"))
+            return {
+                "current_stage": WorkflowStage.FAILED.value,
+                "workflow_status": WorkflowStatus.FAILED.value,
+                "node_sequence": seq,
+                "errors": errors,
+                "updated_at": _now_iso(),
+            }
+
+        assert self._risk_service is not None
+        res_result = ResolutionAgentResult.model_validate(state["resolution_result"])
+        pol_result = (
+            PolicyAgentResult.model_validate(state["policy_result"])
+            if state.get("policy_result") is not None
+            else None
+        )
+        risk = self._risk_service.assess(
+            res_result,
+            policy_result=pol_result,
+            ownership_verified=(res_result.customer_id == context.customer_id),
+        )
+        fingerprint = (
+            compute_proposal_fingerprint(
+                res_result.proposal,
+                customer_id=context.customer_id,
+                workflow_id=state["thread_id"],
+            )
+            if res_result.proposal is not None
+            else None
+        )
+        if self._audit_service is not None:
+            self._audit_service.record_event(
+                workflow_id=state["thread_id"],
+                customer_id=context.customer_id,
+                event_type="risk_assessed",
+                actor_type="system",
+                proposal_fingerprint=fingerprint,
+                metadata={
+                    "risk_level": risk.risk_level.value,
+                    "automatic_execution_allowed": risk.automatic_execution_allowed,
+                    "human_approval_required": risk.human_approval_required,
+                    "reason_codes": [c.value for c in risk.reason_codes],
+                },
+            )
+        return {
+            "risk_assessment": risk.model_dump(mode="json"),
+            "proposal_fingerprint": fingerprint,
+            "current_stage": WorkflowStage.RISK_ASSESSMENT.value,
+            "workflow_status": WorkflowStatus.RUNNING.value,
+            "node_sequence": seq,
+            "updated_at": _now_iso(),
+        }
+
+    async def approval_request_node(
+        self, state: SupportWorkflowState, config: RunnableConfig
+    ) -> dict[str, Any]:
+        """Persist a PENDING human-approval request and pause before execution."""
+        seq = [*state.get("node_sequence", []), "approval_request_node"]
+        errors = list(state.get("errors", []))
+        context, ctx_err = _extract_trusted_context(state, config)
+        if ctx_err is not None or context is None or self._approval_service is None:
+            if ctx_err is not None:
+                errors.append(ctx_err.model_dump(mode="json"))
+            return {
+                "current_stage": WorkflowStage.FAILED.value,
+                "workflow_status": WorkflowStatus.FAILED.value,
+                "node_sequence": seq,
+                "errors": errors,
+                "updated_at": _now_iso(),
+            }
+
+        res_result = ResolutionAgentResult.model_validate(state["resolution_result"])
+        risk = RiskAssessmentResult.model_validate(state["risk_assessment"])
+        if res_result.proposal is None:
+            return {
+                "current_stage": WorkflowStage.ESCALATION.value,
+                "workflow_status": WorkflowStatus.ESCALATED.value,
+                "escalation_reason": "No proposal available for approval.",
+                "node_sequence": seq,
+                "updated_at": _now_iso(),
+            }
+
+        record = self._approval_service.submit_for_approval(
+            workflow_id=state["thread_id"],
+            customer_id=context.customer_id,
+            proposal=res_result.proposal,
+            risk_assessment=risk,
+            requester_id=f"customer:{context.customer_id}",
+        )
+        return {
+            "approval_id": record.approval_id,
+            "approval_status": record.status.value,
+            "proposal_fingerprint": record.proposal_fingerprint,
+            "current_stage": WorkflowStage.AWAITING_APPROVAL.value,
+            "workflow_status": WorkflowStatus.AWAITING_APPROVAL.value,
+            "node_sequence": seq,
+            "updated_at": _now_iso(),
+        }
+
+    async def execution_node(
+        self, state: SupportWorkflowState, config: RunnableConfig
+    ) -> dict[str, Any]:
+        """Execute an authorized action safely via SafeExecutionService."""
+        seq = [*state.get("node_sequence", []), "execution_node"]
+        errors = list(state.get("errors", []))
+        context, ctx_err = _extract_trusted_context(state, config)
+        if ctx_err is not None or context is None or self._execution_service is None:
+            if ctx_err is not None:
+                errors.append(ctx_err.model_dump(mode="json"))
+            return {
+                "current_stage": WorkflowStage.FAILED.value,
+                "workflow_status": WorkflowStatus.FAILED.value,
+                "node_sequence": seq,
+                "errors": errors,
+                "updated_at": _now_iso(),
+            }
+
+        # Idempotent guard: never execute twice if execution_result already succeeded
+        existing_exec = state.get("execution_result")
+        if existing_exec is not None and existing_exec.get("executed") is True:
+            return {
+                "current_stage": WorkflowStage.EXECUTION.value,
+                "workflow_status": WorkflowStatus.RUNNING.value,
+                "node_sequence": seq,
+                "updated_at": _now_iso(),
+            }
+
+        res_result = ResolutionAgentResult.model_validate(state["resolution_result"])
+        risk = RiskAssessmentResult.model_validate(state["risk_assessment"])
+        if res_result.proposal is None:
+            return {
+                "current_stage": WorkflowStage.FAILED.value,
+                "workflow_status": WorkflowStatus.FAILED.value,
+                "node_sequence": seq,
+                "updated_at": _now_iso(),
+            }
+
+        configurable = config.get("configurable") or {}
+        auth: ExecutionAuthorization | None = configurable.get("execution_authorization")
+
+        # LOW-risk automatic execution path issues a server-side authorization here
+        if auth is None and risk.automatic_execution_allowed and not risk.human_approval_required:
+            fp = state.get("proposal_fingerprint") or compute_proposal_fingerprint(
+                res_result.proposal,
+                customer_id=context.customer_id,
+                workflow_id=state["thread_id"],
+            )
+            auth = issue_execution_authorization(
+                customer_id=context.customer_id,
+                workflow_id=state["thread_id"],
+                proposal_fingerprint=fp,
+                action_type=res_result.proposal.resolution_type,
+                amount_minor=res_result.proposal.estimated_refund_minor,
+                currency=res_result.proposal.currency,
+                risk_assessment=risk,
+                approval_id=None,
+            )
+
+        if auth is None:
+            errors.append(
+                WorkflowErrorRecord(
+                    stage=WorkflowStage.EXECUTION,
+                    code="missing_execution_authorization",
+                    message="ExecutionAuthorization is required before execution.",
+                ).model_dump(mode="json")
+            )
+            return {
+                "current_stage": WorkflowStage.FAILED.value,
+                "workflow_status": WorkflowStatus.FAILED.value,
+                "node_sequence": seq,
+                "errors": errors,
+                "updated_at": _now_iso(),
+            }
+
+        order_id = res_result.order_id or state.get("order_id")
+        if order_id is None:
+            errors.append(
+                WorkflowErrorRecord(
+                    stage=WorkflowStage.EXECUTION,
+                    code="missing_order_id",
+                    message="order_id is required for execution.",
+                ).model_dump(mode="json")
+            )
+            return {
+                "current_stage": WorkflowStage.FAILED.value,
+                "workflow_status": WorkflowStatus.FAILED.value,
+                "node_sequence": seq,
+                "errors": errors,
+                "updated_at": _now_iso(),
+            }
+
+        try:
+            if res_result.proposal.resolution_type == ResolutionType.REFUND:
+                selected_items = [
+                    RefundItemRequest.model_validate(i)
+                    for i in state.get("selected_refund_items", [])
+                ]
+                exec_res = self._execution_service.execute_refund(
+                    authorization=auth,
+                    customer_id=context.customer_id,
+                    workflow_id=state["thread_id"],
+                    order_id=order_id,
+                    proposal=res_result.proposal,
+                    selected_items=selected_items,
+                )
+            else:
+                errors.append(
+                    WorkflowErrorRecord(
+                        stage=WorkflowStage.EXECUTION,
+                        code="unsupported_execution_action",
+                        message=f"Automated graph execution does not support {res_result.proposal.resolution_type.value}.",
+                    ).model_dump(mode="json")
+                )
+                return {
+                    "current_stage": WorkflowStage.ESCALATION.value,
+                    "workflow_status": WorkflowStatus.ESCALATED.value,
+                    "node_sequence": seq,
+                    "errors": errors,
+                    "updated_at": _now_iso(),
+                }
+        except (BusinessRuleViolationError, OwnershipError) as exc:
+            errors.append(
+                WorkflowErrorRecord(
+                    stage=WorkflowStage.EXECUTION,
+                    code=exc.error_code,
+                    message=exc.message,
+                ).model_dump(mode="json")
+            )
+            return {
+                "current_stage": WorkflowStage.FAILED.value,
+                "workflow_status": WorkflowStatus.FAILED.value,
+                "node_sequence": seq,
+                "errors": errors,
+                "updated_at": _now_iso(),
+            }
+
+        return {
+            "execution_result": exec_res.model_dump(mode="json"),
+            "approval_status": (
+                ApprovalStatus.APPROVED.value
+                if state.get("approval_id")
+                else state.get("approval_status")
+            ),
+            "current_stage": WorkflowStage.EXECUTION.value,
+            "workflow_status": WorkflowStatus.RUNNING.value,
+            "node_sequence": seq,
+            "updated_at": _now_iso(),
+        }
+
+    async def verification_node(
+        self, state: SupportWorkflowState, config: RunnableConfig
+    ) -> dict[str, Any]:
+        """Verify external execution outcome via OutcomeVerificationService."""
+        seq = [*state.get("node_sequence", []), "verification_node"]
+        exec_res = SafeExecutionResult.model_validate(state["execution_result"])
+
+        if (
+            self._verification_service is not None
+            and exec_res.provider_reference
+            and exec_res.action_type == ResolutionType.REFUND
+        ):
+            verification = self._verification_service.verify_payment_refund(
+                exec_res.provider_reference
+            )
+        else:
+            verification = OutcomeVerificationResult(
+                status=exec_res.verification_status,
+                provider_reference=exec_res.provider_reference,
+                amount_minor=exec_res.amount_minor,
+                currency=exec_res.currency,
+                confirmed=(exec_res.verification_status == VerificationOutcomeStatus.SUCCEEDED),
+                message=exec_res.message,
+                verified_at=datetime.now(UTC),
+            )
+
+        if self._audit_service is not None:
+            self._audit_service.record_event(
+                workflow_id=state["thread_id"],
+                customer_id=state["customer_id"],
+                event_type="outcome_verified",
+                actor_type="system",
+                proposal_fingerprint=state.get("proposal_fingerprint"),
+                metadata={
+                    "verification_status": verification.status.value,
+                    "confirmed": verification.confirmed,
+                    "provider_reference": verification.provider_reference,
+                },
+            )
+
+        if verification.status == VerificationOutcomeStatus.SUCCEEDED:
+            final_status = WorkflowStatus.COMPLETED.value
+            final_stage = WorkflowStage.COMPLETED.value
+        elif verification.status in (
+            VerificationOutcomeStatus.PENDING,
+            VerificationOutcomeStatus.UNKNOWN,
+        ):
+            final_status = WorkflowStatus.PENDING_VERIFICATION.value
+            final_stage = WorkflowStage.VERIFICATION.value
+        else:
+            final_status = WorkflowStatus.FAILED.value
+            final_stage = WorkflowStage.FAILED.value
+
+        now = _now_iso()
+        return {
+            "verification_result": verification.model_dump(mode="json"),
+            "current_stage": final_stage,
+            "workflow_status": final_status,
+            "node_sequence": seq,
+            "updated_at": now,
+            "completion_metadata": {
+                "completed_at": now,
+                "verification_status": verification.status.value,
+                "confirmed": verification.confirmed,
             },
         }

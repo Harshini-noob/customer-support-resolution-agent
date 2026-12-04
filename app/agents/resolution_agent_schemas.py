@@ -7,20 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.agents.policy_agent_schemas import PolicyAgentResult, PolicyCitation
 from app.agents.schemas import InvestigationAgentResult, ToolInvocationAudit
+from app.db.models.enums import ResolutionType
 from app.schemas.refund import RefundItemRequest, RefundProposal
 from app.schemas.return_eligibility import ReturnEligibilityResult
-
-
-class ResolutionType(StrEnum):
-    """Supported customer support resolution proposal types."""
-
-    REFUND = "refund"
-    REPLACEMENT = "replacement"
-    CANCELLATION = "cancellation"
-    RETURN_REJECTION = "return_rejection"
-    REQUEST_INFORMATION = "request_information"
-    ESCALATION = "escalation"
-    NO_ACTION = "no_action"
 
 
 class ResolutionStatus(StrEnum):

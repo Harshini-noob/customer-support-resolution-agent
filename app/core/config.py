@@ -44,6 +44,13 @@ class Settings(BaseSettings):
     WORKFLOW_MAX_POLICY_RETRIES: int = 1
     WORKFLOW_MAX_GRAPH_STEPS: int = 15
 
+    # T8 Risk-Based Approval & Safe Execution (integer minor units)
+    AUTO_REFUND_MAX_MINOR: int = 50000
+    MANDATORY_APPROVAL_REFUND_MINOR: int = 200000
+    ALLOWED_AUTO_RESOLUTION_TYPES: list[str] = ["refund"]
+    APPROVAL_EXPIRY_HOURS: int = 24
+    ENFORCE_REVIEWER_SEPARATION_OF_DUTIES: bool = True
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

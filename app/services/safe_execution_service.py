@@ -1,0 +1,331 @@
+from __future__ import annotations
+
+import hashlib
+import hmac
+from typing import TYPE_CHECKING
+
+from app.db.models.enums import ResolutionType
+
+if TYPE_CHECKING:
+    from app.agents.resolution_agent_schemas import ResolutionProposal
+from app.integrations.exceptions import (
+    ExecutionOutcome,
+    IdempotencyConflictError,
+    IntegrationTimeoutError,
+    ProviderUnavailableError,
+)
+from app.integrations.execution_authorization import ExecutionAuthorization
+from app.integrations.gateway import (
+    PaymentIntegrationGateway,
+    ShippingIntegrationGateway,
+    create_integration_authorization,
+)
+from app.integrations.schemas import (
+    PickupAddress,
+    RefundExecutionRequest,
+    ReturnPickupRequest,
+)
+from app.schemas.refund import RefundItemRequest
+from app.schemas.risk_approval import SafeExecutionResult, VerificationOutcomeStatus
+from app.services.audit_service import AuditService
+from app.services.exceptions import BusinessRuleViolationError, OwnershipError
+from app.services.human_approval_service import compute_proposal_fingerprint
+from app.services.refund_calculation_service import RefundCalculationService
+
+
+class SafeExecutionService:
+    """Executes only server-authorized, revalidated actions via T5 gateways."""
+
+    def __init__(
+        self,
+        *,
+        payment_gateway: PaymentIntegrationGateway | None = None,
+        shipping_gateway: ShippingIntegrationGateway | None = None,
+        refund_service: RefundCalculationService | None = None,
+        audit_service: AuditService | None = None,
+    ) -> None:
+        self._payment_gateway = payment_gateway
+        self._shipping_gateway = shipping_gateway
+        self._refund_service = refund_service
+        self._audit = audit_service
+
+    @staticmethod
+    def _derive_idempotency_key(
+        workflow_id: str, action_type: ResolutionType, proposal_fingerprint: str
+    ) -> str:
+        return f"wf:{workflow_id}:{action_type.value}:{proposal_fingerprint[:16]}"
+
+    @staticmethod
+    def _hash_key(key: str) -> str:
+        return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+
+    def _record_audit(
+        self,
+        *,
+        workflow_id: str,
+        customer_id: int,
+        event_type: str,
+        proposal_fingerprint: str,
+        metadata: dict,
+    ) -> None:
+        if self._audit is not None:
+            self._audit.record_event(
+                workflow_id=workflow_id,
+                customer_id=customer_id,
+                event_type=event_type,
+                actor_type="system",
+                proposal_fingerprint=proposal_fingerprint,
+                metadata=metadata,
+            )
+
+    def execute_refund(
+        self,
+        *,
+        authorization: ExecutionAuthorization,
+        customer_id: int,
+        workflow_id: str,
+        order_id: int,
+        proposal: ResolutionProposal,
+        selected_items: list[RefundItemRequest],
+    ) -> SafeExecutionResult:
+        """Revalidate authorization, proposal, and RefundCalculationService, then execute."""
+        if not isinstance(authorization, ExecutionAuthorization) or not authorization.is_valid():
+            raise BusinessRuleViolationError("Valid ExecutionAuthorization is required.")
+        if authorization.customer_id != customer_id:
+            raise OwnershipError("ExecutionAuthorization", workflow_id)
+        if authorization.workflow_id != workflow_id:
+            raise BusinessRuleViolationError("Authorization workflow_id mismatch.")
+        if authorization.action_type != ResolutionType.REFUND or proposal.resolution_type != ResolutionType.REFUND:
+            raise BusinessRuleViolationError("Authorization is not valid for REFUND.")
+
+        expected_fp = compute_proposal_fingerprint(
+            proposal, customer_id=customer_id, workflow_id=workflow_id
+        )
+        if not hmac.compare_digest(authorization.proposal_fingerprint, expected_fp):
+            raise BusinessRuleViolationError("Proposal fingerprint mismatch.")
+
+        if self._payment_gateway is None or self._refund_service is None:
+            raise BusinessRuleViolationError(
+                "Payment gateway and RefundCalculationService are required."
+            )
+
+        # Revalidate eligibility, balance, and authoritative minor-unit amount immediately before execution
+        recalc = self._refund_service.propose_refund(
+            customer_id, order_id, selected_items
+        )
+        if (
+            recalc.proposed_refund_minor != authorization.amount_minor
+            or recalc.currency != authorization.currency
+            or recalc.proposed_refund_minor != proposal.estimated_refund_minor
+            or recalc.currency != proposal.currency
+        ):
+            raise BusinessRuleViolationError(
+                "Recalculated refund amount or currency does not match authorized proposal."
+            )
+
+        if not recalc.payment_allocation:
+            raise BusinessRuleViolationError("No payment allocation available for refund.")
+
+        # Consume one-time authorization before calling external gateway
+        authorization.consume()
+
+        idem_key = self._derive_idempotency_key(
+            workflow_id, ResolutionType.REFUND, expected_fp
+        )
+        primary_alloc = recalc.payment_allocation[0]
+        gw_auth = create_integration_authorization(
+            authorized_by="safe_execution_service",
+            authorization_reference=authorization.approval_id or f"auto:{workflow_id}",
+            authorized=True,
+        )
+
+        self._record_audit(
+            workflow_id=workflow_id,
+            customer_id=customer_id,
+            event_type="execution_attempted",
+            proposal_fingerprint=expected_fp,
+            metadata={
+                "action_type": ResolutionType.REFUND.value,
+                "amount_minor": recalc.proposed_refund_minor,
+                "currency": recalc.currency,
+                "idempotency_key_hash": self._hash_key(idem_key),
+                "approval_id": authorization.approval_id,
+            },
+        )
+
+        try:
+            res = self._payment_gateway.execute_authorized_refund(
+                gw_auth,
+                RefundExecutionRequest(
+                    payment_reference=primary_alloc.provider_reference,
+                    amount_minor=recalc.proposed_refund_minor,
+                    currency=recalc.currency,
+                    idempotency_key=idem_key,
+                ),
+            )
+        except (IntegrationTimeoutError, ProviderUnavailableError) as exc:
+            self._record_audit(
+                workflow_id=workflow_id,
+                customer_id=customer_id,
+                event_type="execution_uncertain",
+                proposal_fingerprint=expected_fp,
+                metadata={"error_code": exc.error_code},
+            )
+            return SafeExecutionResult(
+                executed=False,
+                verification_status=VerificationOutcomeStatus.UNKNOWN,
+                action_type=ResolutionType.REFUND,
+                idempotency_key=idem_key,
+                amount_minor=recalc.proposed_refund_minor,
+                currency=recalc.currency,
+                message="Provider timed out or unavailable; outcome is unknown and requires verification.",
+            )
+        except IdempotencyConflictError as exc:
+            self._record_audit(
+                workflow_id=workflow_id,
+                customer_id=customer_id,
+                event_type="execution_conflict",
+                proposal_fingerprint=expected_fp,
+                metadata={"error_code": exc.error_code},
+            )
+            return SafeExecutionResult(
+                executed=False,
+                verification_status=VerificationOutcomeStatus.FAILED,
+                action_type=ResolutionType.REFUND,
+                idempotency_key=idem_key,
+                message=exc.message,
+            )
+
+        if res.outcome == ExecutionOutcome.SUCCESS:
+            v_status = VerificationOutcomeStatus.SUCCEEDED
+            executed = True
+        elif res.outcome == ExecutionOutcome.PENDING:
+            v_status = VerificationOutcomeStatus.PENDING
+            executed = False
+        elif res.outcome == ExecutionOutcome.REJECTED:
+            v_status = VerificationOutcomeStatus.FAILED
+            executed = False
+        else:
+            v_status = VerificationOutcomeStatus.UNKNOWN
+            executed = False
+
+        self._record_audit(
+            workflow_id=workflow_id,
+            customer_id=customer_id,
+            event_type="execution_outcome",
+            proposal_fingerprint=expected_fp,
+            metadata={
+                "verification_status": v_status.value,
+                "provider_reference": res.provider_refund_reference,
+                "idempotent_replay": res.idempotent_replay,
+            },
+        )
+        return SafeExecutionResult(
+            executed=executed,
+            verification_status=v_status,
+            action_type=ResolutionType.REFUND,
+            idempotency_key=idem_key,
+            provider_reference=res.provider_refund_reference,
+            amount_minor=res.amount_minor,
+            currency=res.currency,
+            idempotent_replay=res.idempotent_replay,
+            message=res.message,
+        )
+
+    def execute_replacement_pickup(
+        self,
+        *,
+        authorization: ExecutionAuthorization,
+        customer_id: int,
+        workflow_id: str,
+        order_id: int,
+        proposal: ResolutionProposal,
+        pickup_address: PickupAddress,
+    ) -> SafeExecutionResult:
+        """Execute a return pickup for an approved REPLACEMENT proposal."""
+        if not isinstance(authorization, ExecutionAuthorization) or not authorization.is_valid():
+            raise BusinessRuleViolationError("Valid ExecutionAuthorization is required.")
+        if not authorization.approval_id:
+            raise BusinessRuleViolationError(
+                "Replacement pickup execution requires mandatory human approval_id."
+            )
+        if authorization.customer_id != customer_id:
+            raise OwnershipError("ExecutionAuthorization", workflow_id)
+        if authorization.workflow_id != workflow_id:
+            raise BusinessRuleViolationError("Authorization workflow_id mismatch.")
+        if (
+            authorization.action_type != ResolutionType.REPLACEMENT
+            or proposal.resolution_type != ResolutionType.REPLACEMENT
+        ):
+            raise BusinessRuleViolationError("Authorization is not valid for REPLACEMENT.")
+
+        expected_fp = compute_proposal_fingerprint(
+            proposal, customer_id=customer_id, workflow_id=workflow_id
+        )
+        if not hmac.compare_digest(authorization.proposal_fingerprint, expected_fp):
+            raise BusinessRuleViolationError("Proposal fingerprint mismatch.")
+
+        if self._shipping_gateway is None:
+            raise BusinessRuleViolationError("Shipping gateway is required.")
+
+        authorization.consume()
+        idem_key = self._derive_idempotency_key(
+            workflow_id, ResolutionType.REPLACEMENT, expected_fp
+        )
+        gw_auth = create_integration_authorization(
+            authorized_by="safe_execution_service",
+            authorization_reference=authorization.approval_id,
+            authorized=True,
+        )
+
+        try:
+            res = self._shipping_gateway.create_authorized_return_pickup(
+                gw_auth,
+                ReturnPickupRequest(
+                    order_reference=f"order_{order_id}",
+                    customer_reference=f"customer_{customer_id}",
+                    pickup_address=pickup_address,
+                    idempotency_key=idem_key,
+                ),
+            )
+        except (IntegrationTimeoutError, ProviderUnavailableError) as exc:
+            self._record_audit(
+                workflow_id=workflow_id,
+                customer_id=customer_id,
+                event_type="execution_uncertain",
+                proposal_fingerprint=expected_fp,
+                metadata={"error_code": exc.error_code},
+            )
+            return SafeExecutionResult(
+                executed=False,
+                verification_status=VerificationOutcomeStatus.UNKNOWN,
+                action_type=ResolutionType.REPLACEMENT,
+                idempotency_key=idem_key,
+                message="Shipping provider timed out or unavailable; outcome is unknown.",
+            )
+
+        v_status = (
+            VerificationOutcomeStatus.SUCCEEDED
+            if res.outcome == ExecutionOutcome.SUCCESS
+            else VerificationOutcomeStatus.FAILED
+        )
+        self._record_audit(
+            workflow_id=workflow_id,
+            customer_id=customer_id,
+            event_type="execution_outcome",
+            proposal_fingerprint=expected_fp,
+            metadata={
+                "verification_status": v_status.value,
+                "tracking_reference": res.tracking_reference,
+                "idempotent_replay": res.idempotent_replay,
+            },
+        )
+        return SafeExecutionResult(
+            executed=(v_status == VerificationOutcomeStatus.SUCCEEDED),
+            verification_status=v_status,
+            action_type=ResolutionType.REPLACEMENT,
+            idempotency_key=idem_key,
+            provider_reference=res.tracking_reference,
+            idempotent_replay=res.idempotent_replay,
+            message=f"Pickup status: {res.pickup_status.value}",
+        )

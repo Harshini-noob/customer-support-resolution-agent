@@ -9,8 +9,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.agents.policy_agent_schemas import PolicyAgentResult
 from app.agents.resolution_agent_schemas import ResolutionAgentResult
 from app.agents.schemas import InvestigationAgentResult
-from app.db.models.enums import PolicyCategory
+from app.db.models.enums import ApprovalStatus, PolicyCategory
 from app.schemas.refund import RefundItemRequest
+from app.schemas.risk_approval import (
+    OutcomeVerificationResult,
+    RiskAssessmentResult,
+    SafeExecutionResult,
+)
 
 
 class WorkflowStage(StrEnum):
@@ -19,6 +24,10 @@ class WorkflowStage(StrEnum):
     INVESTIGATION = "investigation"
     POLICY = "policy"
     RESOLUTION = "resolution"
+    RISK_ASSESSMENT = "risk_assessment"
+    AWAITING_APPROVAL = "awaiting_approval"
+    EXECUTION = "execution"
+    VERIFICATION = "verification"
     ESCALATION = "escalation"
     COMPLETED = "completed"
     FAILED = "failed"
@@ -32,6 +41,9 @@ class WorkflowStatus(StrEnum):
     ESCALATED = "escalated"
     FAILED = "failed"
     INTERRUPTED = "interrupted"
+    AWAITING_APPROVAL = "awaiting_approval"
+    REJECTED = "rejected"
+    PENDING_VERIFICATION = "pending_verification"
 
 
 class WorkflowRoute(StrEnum):
@@ -39,6 +51,10 @@ class WorkflowRoute(StrEnum):
 
     POLICY = "policy"
     RESOLUTION = "resolution"
+    RISK_ASSESSMENT = "risk_assessment"
+    APPROVAL_REQUEST = "approval_request"
+    EXECUTE = "execute"
+    VERIFY = "verify"
     RETRY_INVESTIGATION = "retry_investigation"
     RETRY_POLICY = "retry_policy"
     ESCALATE = "escalate"
@@ -133,6 +149,13 @@ class SupportWorkflowState(TypedDict, total=False):
     started_at: str
     updated_at: str
     completion_metadata: dict[str, Any]
+    # T8 risk, approval, execution, verification fields (no secrets or auth tokens)
+    risk_assessment: dict[str, Any] | None
+    approval_id: str | None
+    approval_status: str | None
+    proposal_fingerprint: str | None
+    execution_result: dict[str, Any] | None
+    verification_result: dict[str, Any] | None
 
 
 class WorkflowExecutionResult(BaseModel):
@@ -152,6 +175,12 @@ class WorkflowExecutionResult(BaseModel):
     investigation_result: InvestigationAgentResult | None = None
     policy_result: PolicyAgentResult | None = None
     resolution_result: ResolutionAgentResult | None = None
+    risk_assessment: RiskAssessmentResult | None = None
+    approval_id: str | None = None
+    approval_status: ApprovalStatus | None = None
+    proposal_fingerprint: str | None = None
+    execution_result: SafeExecutionResult | None = None
+    verification_result: OutcomeVerificationResult | None = None
     errors: list[WorkflowErrorRecord] = Field(default_factory=list)
     escalation_reason: str | None = None
     started_at: str

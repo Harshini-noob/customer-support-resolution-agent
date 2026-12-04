@@ -15,6 +15,10 @@ from app.integrations.exceptions import (
     OperationRejectedError,
     ProviderUnavailableError,
 )
+from app.integrations.execution_authorization import (
+    ExecutionAuthorization,
+    issue_execution_authorization,
+)
 from app.integrations.gateway import (
     IntegrationAuthorization,
     PaymentIntegrationGateway,
@@ -36,6 +40,7 @@ from app.integrations.schemas import (
 from app.integrations.shipping import MockShippingProvider, MockShippingScenario
 
 __all__ = [
+    "ExecutionAuthorization",
     "ExecutionOutcome",
     "IdempotencyConflictError",
     "InMemoryIdempotencyStore",
@@ -66,4 +71,5 @@ __all__ = [
     "ShippingProvider",
     "compute_request_fingerprint",
     "create_integration_authorization",
+    "issue_execution_authorization",
 ]
