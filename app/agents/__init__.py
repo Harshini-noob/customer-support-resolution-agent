@@ -13,6 +13,18 @@ from app.agents.policy_agent_schemas import (
     PolicyEligibilityInterpretation,
     PolicyRetrievalAudit,
 )
+from app.agents.resolution_agent import ResolutionAgent
+from app.agents.resolution_agent_schemas import (
+    DeterministicValidationRecord,
+    ResolutionAgentConfig,
+    ResolutionAgentError,
+    ResolutionAgentRequest,
+    ResolutionAgentResult,
+    ResolutionErrorCode,
+    ResolutionProposal,
+    ResolutionStatus,
+    ResolutionType,
+)
 from app.agents.schemas import (
     AgentError,
     AgentErrorCode,
@@ -28,6 +40,7 @@ __all__ = [
     "AgentError",
     "AgentErrorCode",
     "AgentStatus",
+    "DeterministicValidationRecord",
     "INVESTIGATION_TOOL_ALLOWLIST",
     "InvestigationAgent",
     "InvestigationAgentConfig",
@@ -45,5 +58,14 @@ __all__ = [
     "PolicyCitation",
     "PolicyEligibilityInterpretation",
     "PolicyRetrievalAudit",
+    "ResolutionAgent",
+    "ResolutionAgentConfig",
+    "ResolutionAgentError",
+    "ResolutionAgentRequest",
+    "ResolutionAgentResult",
+    "ResolutionErrorCode",
+    "ResolutionProposal",
+    "ResolutionStatus",
+    "ResolutionType",
     "ToolInvocationAudit",
 ]
