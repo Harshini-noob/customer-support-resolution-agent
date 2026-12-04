@@ -22,6 +22,8 @@ class AgentStatus(StrEnum):
     """Execution outcome of an agent run."""
 
     COMPLETED = "completed"
+    PARTIAL = "partial"
+    NEEDS_CLARIFICATION = "needs_clarification"
     FAILED = "failed"
     MAX_ROUNDS_REACHED = "max_rounds_reached"
     ESCALATED = "escalated"
@@ -69,6 +71,7 @@ class InvestigationAgentConfig(BaseModel):
 
     max_rounds: int = Field(default=4, ge=1, le=10)
     max_tool_calls: int = Field(default=6, ge=1, le=20)
+    max_invalid_tool_calls: int = Field(default=2, ge=1, le=10)
     temperature: float = Field(default=0.0, ge=0.0, le=1.0)
     max_tokens: int = Field(default=512, ge=64, le=4096)
 

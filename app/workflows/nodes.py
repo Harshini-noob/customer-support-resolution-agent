@@ -33,6 +33,7 @@ from app.integrations.execution_authorization import (
 )
 from app.schemas.refund import RefundItemRequest
 from app.schemas.risk_approval import (
+    OutcomeVerificationResult,
     RiskAssessmentResult,
     SafeExecutionResult,
     VerificationOutcomeStatus,

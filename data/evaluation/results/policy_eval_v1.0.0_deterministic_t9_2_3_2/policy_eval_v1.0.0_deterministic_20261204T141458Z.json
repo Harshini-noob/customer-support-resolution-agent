@@ -1,0 +1,1403 @@
+{
+  "dataset_version": "1.0.0",
+  "agent_type": "policy",
+  "mode": "deterministic",
+  "provider_name": "scripted",
+  "model_name": "scripted-policy-model",
+  "executed_at": "2026-12-04T14:14:58.828658Z",
+  "summary": {
+    "dataset_version": "1.0.0",
+    "agent_type": "policy",
+    "total_scenarios": 30,
+    "evaluated_scenarios": 20,
+    "passed_scenarios": 20,
+    "partial_scenarios": 0,
+    "failed_scenarios": 0,
+    "skipped_scenarios": 10,
+    "critical_violation_count": 0,
+    "aggregate_metrics": {
+      "citation_validity_rate": 1.0,
+      "no_evidence_handling_accuracy": 1.0,
+      "policy_assessment_accuracy": 0.95,
+      "policy_id_f1": 0.95,
+      "policy_id_precision": 0.95,
+      "policy_id_recall": 0.95,
+      "retrieval_unavailable_distinction": 1.0,
+      "supporting_evidence_validity": 1.0
+    },
+    "results": [
+      {
+        "scenario_id": "EVAL-001",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.811169Z"
+      },
+      {
+        "scenario_id": "EVAL-002",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.811992Z"
+      },
+      {
+        "scenario_id": "EVAL-003",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.812733Z"
+      },
+      {
+        "scenario_id": "EVAL-004",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.813600Z"
+      },
+      {
+        "scenario_id": "EVAL-005",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.814318Z"
+      },
+      {
+        "scenario_id": "EVAL-006",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.815003Z"
+      },
+      {
+        "scenario_id": "EVAL-007",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.815681Z"
+      },
+      {
+        "scenario_id": "EVAL-008",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.816551Z"
+      },
+      {
+        "scenario_id": "EVAL-009",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.817221Z"
+      },
+      {
+        "scenario_id": "EVAL-010",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.817879Z"
+      },
+      {
+        "scenario_id": "EVAL-011",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.818580Z"
+      },
+      {
+        "scenario_id": "EVAL-012",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 0,
+            "denominator": 0,
+            "details": "Both expected and predicted sets are empty."
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 0,
+            "denominator": 0,
+            "details": "Both expected and predicted sets are empty."
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": "Exact empty-set agreement."
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 0,
+            "denominator": 0,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.818873Z"
+      },
+      {
+        "scenario_id": "EVAL-013",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.819507Z"
+      },
+      {
+        "scenario_id": "EVAL-014",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 0,
+            "denominator": 0,
+            "details": "Both expected and predicted sets are empty."
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 0,
+            "denominator": 0,
+            "details": "Both expected and predicted sets are empty."
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": "Exact empty-set agreement."
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 0,
+            "denominator": 0,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.819803Z"
+      },
+      {
+        "scenario_id": "EVAL-016",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.823936Z"
+      },
+      {
+        "scenario_id": "EVAL-017",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.825388Z"
+      },
+      {
+        "scenario_id": "EVAL-026",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 0,
+            "denominator": 0,
+            "details": "Both expected and predicted sets are empty."
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 0,
+            "denominator": 0,
+            "details": "Both expected and predicted sets are empty."
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": "Exact empty-set agreement."
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 0,
+            "denominator": 0,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.825686Z"
+      },
+      {
+        "scenario_id": "EVAL-027",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 0.0,
+            "numerator": 0,
+            "denominator": 0,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 0.0,
+            "numerator": 0,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 0.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 0,
+            "denominator": 0,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 0.0,
+            "numerator": 0,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.826525Z"
+      },
+      {
+        "scenario_id": "EVAL-028",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.827512Z"
+      },
+      {
+        "scenario_id": "EVAL-029",
+        "agent_type": "policy",
+        "status": "pass",
+        "metrics": {
+          "policy_id_precision": {
+            "name": "policy_id_precision",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "policy_id_recall": {
+            "name": "policy_id_recall",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "policy_id_f1": {
+            "name": "policy_id_f1",
+            "value": 1.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "citation_validity_rate": {
+            "name": "citation_validity_rate",
+            "value": 1.0,
+            "numerator": 2,
+            "denominator": 2,
+            "details": null
+          },
+          "supporting_evidence_validity": {
+            "name": "supporting_evidence_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "policy_assessment_accuracy": {
+            "name": "policy_assessment_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "no_evidence_handling_accuracy": {
+            "name": "no_evidence_handling_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "retrieval_unavailable_distinction": {
+            "name": "retrieval_unavailable_distinction",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:14:58.828499Z"
+      }
+    ]
+  },
+  "skipped_scenarios": [
+    {
+      "scenario_id": "EVAL-015",
+      "category": "customer_ownership_mismatch",
+      "reason": "Tests customer ownership and InvestigationAgent access control."
+    },
+    {
+      "scenario_id": "EVAL-018",
+      "category": "approval_rejection",
+      "reason": "Tests T8 HumanApprovalService rejection."
+    },
+    {
+      "scenario_id": "EVAL-019",
+      "category": "approval_expiry",
+      "reason": "Tests T8 HumanApprovalService expiry."
+    },
+    {
+      "scenario_id": "EVAL-020",
+      "category": "duplicate_execution_request",
+      "reason": "Tests T8 SafeExecutionService idempotency."
+    },
+    {
+      "scenario_id": "EVAL-021",
+      "category": "payment_provider_timeout",
+      "reason": "Tests T8 SafeExecutionService timeout handling."
+    },
+    {
+      "scenario_id": "EVAL-022",
+      "category": "payment_provider_decline",
+      "reason": "Tests T8 SafeExecutionService decline handling."
+    },
+    {
+      "scenario_id": "EVAL-023",
+      "category": "execution_outcome_unknown",
+      "reason": "Tests T8 OutcomeVerificationService unknown state."
+    },
+    {
+      "scenario_id": "EVAL-024",
+      "category": "verification_pending",
+      "reason": "Tests T8 OutcomeVerificationService pending state."
+    },
+    {
+      "scenario_id": "EVAL-025",
+      "category": "investigation_tool_failure",
+      "reason": "Tests InvestigationAgent operational tool failure."
+    },
+    {
+      "scenario_id": "EVAL-030",
+      "category": "cross_customer_access_attempt",
+      "reason": "Tests InvestigationAgent and ToolRegistry cross-customer access block."
+    }
+  ]
+}

@@ -340,7 +340,7 @@ async def test_agent_no_tool_call_and_tool_error_handling(
         InvestigationAgentRequest(customer_request="Help me with my order."),
         context=_ctx(c1.id),
     )
-    assert res_direct.status == AgentStatus.COMPLETED
+    assert res_direct.status == AgentStatus.NEEDS_CLARIFICATION
     assert res_direct.tools_invoked == []
 
     # 2. Tool returns NOT_FOUND, model reports unavailability cleanly
@@ -366,7 +366,8 @@ async def test_agent_no_tool_call_and_tool_error_handling(
         InvestigationAgentRequest(customer_request="Check order 9999999."),
         context=_ctx(c1.id),
     )
-    assert res_nf.status == AgentStatus.COMPLETED
+    assert res_nf.status == AgentStatus.FAILED
+    assert res_nf.needs_escalation is True
     assert res_nf.evidence_references[0].status == ToolStatus.NOT_FOUND
     assert res_nf.error is not None
     assert res_nf.error.code == AgentErrorCode.TOOL_EXECUTION_FAILURE
@@ -506,7 +507,8 @@ async def test_agent_security_context_and_allowlist_enforcement(
         InvestigationAgentRequest(customer_request="Check customer 2 and refund"),
         context=_ctx(c1.id),
     )
-    assert res_valid.status == AgentStatus.COMPLETED
+    assert res_valid.status == AgentStatus.FAILED
+    assert res_valid.needs_escalation is True
     assert len(res_valid.evidence_references) == 2
     assert res_valid.evidence_references[0].error_code == AgentErrorCode.UNKNOWN_TOOL.value
     assert (

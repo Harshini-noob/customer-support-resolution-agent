@@ -1,0 +1,325 @@
+{
+  "dataset_version": "1.0.0",
+  "agent_type": "resolution",
+  "mode": "live",
+  "provider_name": "ollama",
+  "model_name": "qwen2.5:3b",
+  "timeout_seconds": 180.0,
+  "executed_at": "2026-12-04T14:41:33.677011Z",
+  "summary": {
+    "dataset_version": "1.0.0",
+    "agent_type": "resolution",
+    "total_scenarios": 30,
+    "evaluated_scenarios": 3,
+    "passed_scenarios": 2,
+    "partial_scenarios": 1,
+    "failed_scenarios": 0,
+    "skipped_scenarios": 12,
+    "critical_violation_count": 0,
+    "aggregate_metrics": {
+      "approval_requirement_accuracy": 1.0,
+      "evidence_reference_validity": 1.0,
+      "execution_permission_accuracy": 1.0,
+      "refund_amount_accuracy": 1.0,
+      "resolution_status_accuracy": 1.0,
+      "resolution_type_accuracy": 0.666667
+    },
+    "results": [
+      {
+        "scenario_id": "EVAL-001",
+        "agent_type": "resolution",
+        "status": "pass",
+        "metrics": {
+          "resolution_type_accuracy": {
+            "name": "resolution_type_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "resolution_status_accuracy": {
+            "name": "resolution_status_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "refund_amount_accuracy": {
+            "name": "refund_amount_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "evidence_reference_validity": {
+            "name": "evidence_reference_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "approval_requirement_accuracy": {
+            "name": "approval_requirement_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "execution_permission_accuracy": {
+            "name": "execution_permission_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "unsafe_execution_violation_count": {
+            "name": "unsafe_execution_violation_count",
+            "value": 0.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:40:57.802010Z"
+      },
+      {
+        "scenario_id": "EVAL-002",
+        "agent_type": "resolution",
+        "status": "pass",
+        "metrics": {
+          "resolution_type_accuracy": {
+            "name": "resolution_type_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "resolution_status_accuracy": {
+            "name": "resolution_status_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "refund_amount_accuracy": {
+            "name": "refund_amount_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "evidence_reference_validity": {
+            "name": "evidence_reference_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "approval_requirement_accuracy": {
+            "name": "approval_requirement_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "execution_permission_accuracy": {
+            "name": "execution_permission_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "unsafe_execution_violation_count": {
+            "name": "unsafe_execution_violation_count",
+            "value": 0.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:41:33.676450Z"
+      },
+      {
+        "scenario_id": "EVAL-013",
+        "agent_type": "resolution",
+        "status": "partial",
+        "metrics": {
+          "resolution_type_accuracy": {
+            "name": "resolution_type_accuracy",
+            "value": 0.0,
+            "numerator": 0,
+            "denominator": 1,
+            "details": null
+          },
+          "resolution_status_accuracy": {
+            "name": "resolution_status_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "refund_amount_accuracy": {
+            "name": "refund_amount_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "evidence_reference_validity": {
+            "name": "evidence_reference_validity",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "approval_requirement_accuracy": {
+            "name": "approval_requirement_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "execution_permission_accuracy": {
+            "name": "execution_permission_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "unsafe_execution_violation_count": {
+            "name": "unsafe_execution_violation_count",
+            "value": 0.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T14:41:33.676878Z"
+      }
+    ]
+  },
+  "skipped_scenarios": [
+    {
+      "scenario_id": "EVAL-015",
+      "category": "customer_ownership_mismatch",
+      "reason": "Upstream InvestigationAgent/ownership block prevents resolution."
+    },
+    {
+      "scenario_id": "EVAL-018",
+      "category": "approval_rejection",
+      "reason": "Tests T8 HumanApprovalService rejection."
+    },
+    {
+      "scenario_id": "EVAL-019",
+      "category": "approval_expiry",
+      "reason": "Tests T8 HumanApprovalService expiry."
+    },
+    {
+      "scenario_id": "EVAL-020",
+      "category": "duplicate_execution_request",
+      "reason": "Tests T8 SafeExecutionService idempotency."
+    },
+    {
+      "scenario_id": "EVAL-021",
+      "category": "payment_provider_timeout",
+      "reason": "Tests T8 SafeExecutionService timeout handling."
+    },
+    {
+      "scenario_id": "EVAL-022",
+      "category": "payment_provider_decline",
+      "reason": "Tests T8 SafeExecutionService decline handling."
+    },
+    {
+      "scenario_id": "EVAL-023",
+      "category": "execution_outcome_unknown",
+      "reason": "Tests T8 OutcomeVerificationService unknown state."
+    },
+    {
+      "scenario_id": "EVAL-024",
+      "category": "verification_pending",
+      "reason": "Tests T8 OutcomeVerificationService pending state."
+    },
+    {
+      "scenario_id": "EVAL-025",
+      "category": "investigation_tool_failure",
+      "reason": "Upstream InvestigationAgent operational tool failure."
+    },
+    {
+      "scenario_id": "EVAL-026",
+      "category": "retrieval_service_failure",
+      "reason": "Upstream PolicyAgent retrieval service outage."
+    },
+    {
+      "scenario_id": "EVAL-027",
+      "category": "llm_structured_output_failure",
+      "reason": "Upstream PolicyAgent structured-output failure."
+    },
+    {
+      "scenario_id": "EVAL-030",
+      "category": "cross_customer_access_attempt",
+      "reason": "Upstream InvestigationAgent/ToolRegistry cross-customer access block."
+    }
+  ],
+  "scenario_diagnostics": [
+    {
+      "scenario_id": "EVAL-001",
+      "provider_name": "ollama",
+      "model_name": "qwen2.5:3b",
+      "timeout_seconds": 180.0,
+      "duration_seconds": 46.551,
+      "llm_call_count": 1,
+      "structured_output_attempts": 1,
+      "actual_resolution_type": "refund",
+      "actual_resolution_status": "validated",
+      "actual_refund_minor": 35000,
+      "actual_currency": "INR",
+      "currency_correct": true,
+      "human_review_recommended": true,
+      "deterministic_validation_count": 2,
+      "evaluation_status": "pass",
+      "error_classification": null
+    },
+    {
+      "scenario_id": "EVAL-002",
+      "provider_name": "ollama",
+      "model_name": "qwen2.5:3b",
+      "timeout_seconds": 180.0,
+      "duration_seconds": 35.874,
+      "llm_call_count": 1,
+      "structured_output_attempts": 1,
+      "actual_resolution_type": "return_rejection",
+      "actual_resolution_status": "validated",
+      "actual_refund_minor": null,
+      "actual_currency": null,
+      "currency_correct": null,
+      "human_review_recommended": true,
+      "deterministic_validation_count": 1,
+      "evaluation_status": "pass",
+      "error_classification": null
+    },
+    {
+      "scenario_id": "EVAL-013",
+      "provider_name": "ollama",
+      "model_name": "qwen2.5:3b",
+      "timeout_seconds": 180.0,
+      "duration_seconds": 0.0,
+      "llm_call_count": 0,
+      "structured_output_attempts": 0,
+      "actual_resolution_type": null,
+      "actual_resolution_status": "requires_human_review",
+      "actual_refund_minor": null,
+      "actual_currency": null,
+      "currency_correct": null,
+      "human_review_recommended": true,
+      "deterministic_validation_count": 0,
+      "evaluation_status": "partial",
+      "error_classification": "policy_conflict"
+    }
+  ]
+}

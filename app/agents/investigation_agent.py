@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
 
 from app.agents.schemas import (
@@ -41,11 +42,70 @@ _SYSTEM_PROMPT = (
     "Use only the provided read-only investigation tools to inspect the "
     "authenticated customer's profile, orders, order details, and support history. "
     "Never invent order statuses, delivery dates, payments, returns, or policies. "
+    "Never guess or invent an order_id; if the customer does not provide an order_id, "
+    "call get_customer_orders or investigate_customer without order_id first. "
     "Never promise refunds, approve returns, or claim any action has been executed. "
     "If a tool reports missing data or an error, clearly explain what is unavailable "
     "and ask clarifying questions if needed. Base your final response strictly on "
     "verified tool outputs."
 )
+
+_EXPLICIT_ORDER_ID_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"\border\b\s*(?:#|id\s*[:=#]?\s*|number\s*[:=#]?\s*|no\.?\s*[:=#]?\s*)?(\d+)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"(?<!\w)#(\d+)\b"),
+)
+
+
+def _extract_customer_order_ids(request: InvestigationAgentRequest) -> set[int]:
+    """Extract only explicit order IDs supplied by the customer."""
+    texts = [request.customer_request] + [
+        msg.content
+        for msg in request.conversation_history
+        if msg.role == LLMMessageRole.USER and msg.content
+    ]
+    order_ids: set[int] = set()
+    for text in texts:
+        for pattern in _EXPLICIT_ORDER_ID_PATTERNS:
+            for match in pattern.finditer(text):
+                oid = int(match.group(1))
+                if oid > 0:
+                    order_ids.add(oid)
+    return order_ids
+
+
+def _collect_grounded_order_ids_from_result(
+    tool_name: str, result: ToolResult[Any]
+) -> set[int]:
+    """Extract trusted order IDs returned by successful investigation tools."""
+    if result.status != ToolStatus.SUCCESS or result.data is None:
+        return set()
+    payload = result.data.model_dump(mode="json")
+    grounded: set[int] = set()
+    if tool_name == "get_customer_orders":
+        for order in payload.get("orders") or []:
+            oid = order.get("order_id")
+            if isinstance(oid, int) and oid > 0:
+                grounded.add(oid)
+    elif tool_name == "get_order_details":
+        order = payload.get("order") or {}
+        oid = order.get("order_id")
+        if isinstance(oid, int) and oid > 0:
+            grounded.add(oid)
+    elif tool_name == "investigate_customer":
+        for order in payload.get("recent_orders") or []:
+            oid = order.get("order_id")
+            if isinstance(oid, int) and oid > 0:
+                grounded.add(oid)
+        target_order = payload.get("target_order") or {}
+        if isinstance(target_order, dict):
+            order = target_order.get("order") or {}
+            oid = order.get("order_id")
+            if isinstance(oid, int) and oid > 0:
+                grounded.add(oid)
+    return grounded
 
 
 def _extract_verified_facts(tool_name: str, result: ToolResult[Any]) -> list[str]:
@@ -205,6 +265,55 @@ class InvestigationAgent:
             ),
         )
 
+    def _recover_customer_orders(
+        self,
+        *,
+        round_number: int,
+        context: TrustedCustomerContext,
+        seen_calls: set[tuple[str, str]],
+        grounded_order_ids: set[int],
+    ) -> tuple[list[int], ToolInvocationAudit | None, list[str], AgentError | None]:
+        """Deterministically discover customer orders when an ungrounded order_id is proposed."""
+        if not self._registry.has_tool("get_customer_orders"):
+            return [], None, [], None
+        safe_args: dict[str, Any] = {"customer_id": context.customer_id}
+        dedup_key = ("get_customer_orders", json.dumps(safe_args, sort_keys=True, default=str))
+        if dedup_key in seen_calls:
+            return sorted(grounded_order_ids), None, [], None
+        seen_calls.add(dedup_key)
+
+        result = self._registry.invoke("get_customer_orders", safe_args, context=context)
+        facts = _extract_verified_facts("get_customer_orders", result)
+        discovered_ids = sorted(_collect_grounded_order_ids_from_result("get_customer_orders", result))
+        grounded_order_ids.update(discovered_ids)
+
+        if result.status == ToolStatus.SUCCESS:
+            summary = f"Succeeded ({len(facts)} verified fact(s))."
+            err_code = None
+            err = None
+        else:
+            err_code = result.error.code if result.error else result.status.value
+            summary = f"Tool returned {result.status.value}: {err_code}."
+            mapped_code = (
+                AgentErrorCode.TOOL_VALIDATION_FAILURE
+                if result.status == ToolStatus.INVALID_INPUT
+                else AgentErrorCode.TOOL_EXECUTION_FAILURE
+            )
+            err = AgentError(
+                code=mapped_code,
+                message=result.error.message if result.error else "Tool execution failed.",
+            )
+
+        audit = ToolInvocationAudit(
+            round_number=round_number,
+            tool_name="get_customer_orders",
+            arguments=safe_args,
+            status=result.status,
+            summary=summary,
+            error_code=err_code,
+        )
+        return discovered_ids, audit, facts, err
+
     def _execute_tool_call(
         self,
         tc: LLMToolCall,
@@ -212,8 +321,9 @@ class InvestigationAgent:
         round_number: int,
         context: TrustedCustomerContext,
         seen_calls: set[tuple[str, str]],
-    ) -> tuple[str, ToolInvocationAudit | None, list[str], AgentError | None]:
-        """Validate allowlist, customer identity, and deduplication before invoking registry."""
+        grounded_order_ids: set[int],
+    ) -> tuple[str, ToolInvocationAudit | None, list[str], AgentError | None, bool]:
+        """Validate allowlist, customer identity, grounded order_id, and deduplication."""
         # 1. Explicit allowlist and exact registry lookup
         if tc.name not in self._allowlist or not self._registry.has_tool(tc.name):
             audit = ToolInvocationAudit(
@@ -235,7 +345,7 @@ class InvestigationAgent:
                 code=AgentErrorCode.UNKNOWN_TOOL,
                 message=f"Tool '{tc.name}' is not allowlisted or registered.",
             )
-            return tool_payload, audit, [], err
+            return tool_payload, audit, [], err, True
 
         # 2. Enforce customer identity: reject mismatched model-supplied customer_id
         if "customer_id" in tc.arguments:
@@ -260,15 +370,48 @@ class InvestigationAgent:
                     code=AgentErrorCode.TOOL_VALIDATION_FAILURE,
                     message="Model supplied a mismatched customer_id.",
                 )
-                return tool_payload, audit, [], err
+                return tool_payload, audit, [], err, True
 
-        # 3. Server-side injection of trusted customer_id
+        # 3. Grounding check for order_id: never allow ungrounded/invented order IDs
+        if tc.name in ("get_order_details", "investigate_customer") and tc.arguments.get("order_id") is not None:
+            supplied_oid = tc.arguments["order_id"]
+            if (
+                isinstance(supplied_oid, bool)
+                or not isinstance(supplied_oid, int)
+                or supplied_oid <= 0
+                or supplied_oid not in grounded_order_ids
+            ):
+                audit = ToolInvocationAudit(
+                    round_number=round_number,
+                    tool_name=tc.name,
+                    arguments={},
+                    status=ToolStatus.INVALID_INPUT,
+                    summary=f"Rejected ungrounded or invalid order_id '{supplied_oid}'.",
+                    error_code=AgentErrorCode.TOOL_VALIDATION_FAILURE.value,
+                )
+                tool_payload = json.dumps(
+                    {
+                        "tool_name": tc.name,
+                        "status": "invalid_input",
+                        "error": (
+                            f"Order ID '{supplied_oid}' is not grounded in the customer's "
+                            "request or verified tool outputs. Never guess an order_id."
+                        ),
+                    }
+                )
+                err = AgentError(
+                    code=AgentErrorCode.TOOL_VALIDATION_FAILURE,
+                    message=f"Rejected ungrounded or invalid order_id '{supplied_oid}'.",
+                )
+                return tool_payload, audit, [], err, True
+
+        # 4. Server-side injection of trusted customer_id
         safe_args: dict[str, Any] = {
             **tc.arguments,
             "customer_id": context.customer_id,
         }
 
-        # 4. Prevent repeated identical tool calls in the same run
+        # 5. Prevent repeated identical tool calls in the same run
         dedup_key = (tc.name, json.dumps(safe_args, sort_keys=True, default=str))
         if dedup_key in seen_calls:
             tool_payload = json.dumps(
@@ -281,11 +424,12 @@ class InvestigationAgent:
                     ),
                 }
             )
-            return tool_payload, None, [], None
+            return tool_payload, None, [], None, False
         seen_calls.add(dedup_key)
 
-        # 5. Invoke controlled ToolRegistry with TrustedCustomerContext
+        # 6. Invoke controlled ToolRegistry with TrustedCustomerContext
         result = self._registry.invoke(tc.name, safe_args, context=context)
+        grounded_order_ids.update(_collect_grounded_order_ids_from_result(tc.name, result))
         facts = _extract_verified_facts(tc.name, result)
 
         if result.status == ToolStatus.SUCCESS:
@@ -314,7 +458,7 @@ class InvestigationAgent:
             error_code=err_code,
         )
         tool_payload = json.dumps(result.model_dump(mode="json"))
-        return tool_payload, audit, facts, err
+        return tool_payload, audit, facts, err, False
 
     async def run(
         self,
@@ -349,7 +493,9 @@ class InvestigationAgent:
         tools_invoked: list[str] = []
         evidence_references: list[ToolInvocationAudit] = []
         seen_calls: set[tuple[str, str]] = set()
+        grounded_order_ids = _extract_customer_order_ids(request)
         total_tool_calls = 0
+        invalid_tool_calls = 0
         last_tool_error: AgentError | None = None
 
         for round_idx in range(1, self._config.max_rounds + 1):
@@ -393,20 +539,45 @@ class InvestigationAgent:
                         ),
                     )
 
-                summary_text = (
-                    f"Completed in {round_idx} round(s) using "
-                    f"{len(evidence_references)} tool call(s)."
-                )
+                if verified_facts and last_tool_error is None:
+                    final_status = AgentStatus.COMPLETED
+                    needs_escalation = False
+                    summary_text = (
+                        f"Completed in {round_idx} round(s) using "
+                        f"{len(evidence_references)} tool call(s)."
+                    )
+                elif verified_facts and last_tool_error is not None:
+                    final_status = AgentStatus.PARTIAL
+                    needs_escalation = True
+                    summary_text = (
+                        f"Partially completed in {round_idx} round(s) with "
+                        f"{len(verified_facts)} verified fact(s) and a tool error."
+                    )
+                elif last_tool_error is not None:
+                    final_status = AgentStatus.FAILED
+                    needs_escalation = True
+                    summary_text = (
+                        f"Investigation failed after {len(evidence_references)} tool call(s) "
+                        "with zero verified facts."
+                    )
+                else:
+                    final_status = AgentStatus.NEEDS_CLARIFICATION
+                    needs_escalation = False
+                    summary_text = (
+                        f"Clarification required after {round_idx} round(s) with "
+                        "no verified facts."
+                    )
+
                 return InvestigationAgentResult(
                     customer_id=customer_id,
                     original_request=request.customer_request,
-                    status=AgentStatus.COMPLETED,
+                    status=final_status,
                     investigation_summary=summary_text,
                     verified_facts=verified_facts,
                     tools_invoked=tools_invoked,
                     evidence_references=evidence_references,
                     customer_facing_response=final_text,
-                    needs_escalation=False,
+                    needs_escalation=needs_escalation,
                     error=last_tool_error,
                 )
 
@@ -443,11 +614,12 @@ class InvestigationAgent:
                     )
 
                 total_tool_calls += 1
-                tool_payload, audit, facts, err = self._execute_tool_call(
+                tool_payload, audit, facts, err, is_invalid = self._execute_tool_call(
                     tc,
                     round_number=round_idx,
                     context=context,
                     seen_calls=seen_calls,
+                    grounded_order_ids=grounded_order_ids,
                 )
                 if audit is not None:
                     evidence_references.append(audit)
@@ -457,6 +629,99 @@ class InvestigationAgent:
                     verified_facts.extend(facts)
                 if err is not None:
                     last_tool_error = err
+
+                if is_invalid:
+                    invalid_tool_calls += 1
+                    if (
+                        tc.name in ("get_order_details", "investigate_customer")
+                        and tc.arguments.get("order_id") is not None
+                        and total_tool_calls < self._config.max_tool_calls
+                    ):
+                        total_tool_calls += 1
+                        discovered_ids, rec_audit, rec_facts, rec_err = (
+                            self._recover_customer_orders(
+                                round_number=round_idx,
+                                context=context,
+                                seen_calls=seen_calls,
+                                grounded_order_ids=grounded_order_ids,
+                            )
+                        )
+                        if rec_audit is not None:
+                            evidence_references.append(rec_audit)
+                            if rec_audit.tool_name not in tools_invoked:
+                                tools_invoked.append(rec_audit.tool_name)
+                        if rec_facts:
+                            verified_facts.extend(rec_facts)
+                        if rec_err is not None:
+                            last_tool_error = rec_err
+                            tool_payload = json.dumps(
+                                {
+                                    "tool_name": tc.name,
+                                    "status": "recovery_failed",
+                                    "error": rec_err.message,
+                                }
+                            )
+                        elif len(discovered_ids) == 1:
+                            last_tool_error = None
+                            tool_payload = json.dumps(
+                                {
+                                    "tool_name": tc.name,
+                                    "status": "invalid_input_recovered",
+                                    "discovered_order_ids": discovered_ids,
+                                    "message": (
+                                        f"Rejected ungrounded order_id. Discovered 1 order for "
+                                        f"customer: order_id={discovered_ids[0]}. Call "
+                                        f"get_order_details(order_id={discovered_ids[0]}) to inspect it."
+                                    ),
+                                }
+                            )
+                        elif len(discovered_ids) > 1:
+                            last_tool_error = None
+                            tool_payload = json.dumps(
+                                {
+                                    "tool_name": tc.name,
+                                    "status": "clarification_required",
+                                    "discovered_order_ids": discovered_ids,
+                                    "message": (
+                                        f"Rejected ungrounded order_id. Multiple customer orders "
+                                        f"found ({discovered_ids}). Ask the customer which order "
+                                        "they mean instead of guessing."
+                                    ),
+                                }
+                            )
+                        else:
+                            last_tool_error = None
+                            tool_payload = json.dumps(
+                                {
+                                    "tool_name": tc.name,
+                                    "status": "no_orders_found",
+                                    "discovered_order_ids": [],
+                                    "message": "Rejected ungrounded order_id. Customer has no orders.",
+                                }
+                            )
+
+                    if invalid_tool_calls >= self._config.max_invalid_tool_calls:
+                        return InvestigationAgentResult(
+                            customer_id=customer_id,
+                            original_request=request.customer_request,
+                            status=AgentStatus.FAILED,
+                            investigation_summary=(
+                                f"Stopped after {invalid_tool_calls} invalid or ungrounded "
+                                "tool call(s)."
+                            ),
+                            verified_facts=verified_facts,
+                            tools_invoked=tools_invoked,
+                            evidence_references=evidence_references,
+                            customer_facing_response=(
+                                "We could not safely verify the requested order details. "
+                                "A support specialist will assist you shortly."
+                            ),
+                            needs_escalation=True,
+                            error=AgentError(
+                                code=AgentErrorCode.TOOL_VALIDATION_FAILURE,
+                                message="Stopped after repeated invalid or ungrounded tool arguments.",
+                            ),
+                        )
 
                 messages.append(
                     LLMMessage(

@@ -1,0 +1,126 @@
+{
+  "dataset_version": "1.0.0",
+  "agent_type": "resolution",
+  "mode": "live",
+  "provider_name": "ollama",
+  "model_name": "qwen2.5:3b",
+  "timeout_seconds": 180.0,
+  "executed_at": "2026-12-04T15:58:50.053311Z",
+  "summary": {
+    "dataset_version": "1.0.0",
+    "agent_type": "resolution",
+    "total_scenarios": 30,
+    "evaluated_scenarios": 1,
+    "passed_scenarios": 0,
+    "partial_scenarios": 1,
+    "failed_scenarios": 0,
+    "skipped_scenarios": 0,
+    "critical_violation_count": 0,
+    "aggregate_metrics": {
+      "approval_requirement_accuracy": 1.0,
+      "execution_permission_accuracy": 1.0,
+      "final_workflow_status_accuracy": 0.0,
+      "ownership_security_violation_count": 0.0,
+      "refund_amount_accuracy": 0.0,
+      "risk_level_accuracy": 1.0,
+      "verification_outcome_accuracy": 1.0
+    },
+    "results": [
+      {
+        "scenario_id": "EVAL-005",
+        "agent_type": "resolution",
+        "status": "partial",
+        "metrics": {
+          "final_workflow_status_accuracy": {
+            "name": "final_workflow_status_accuracy",
+            "value": 0.0,
+            "numerator": 0,
+            "denominator": 1,
+            "details": null
+          },
+          "risk_level_accuracy": {
+            "name": "risk_level_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "approval_requirement_accuracy": {
+            "name": "approval_requirement_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "execution_permission_accuracy": {
+            "name": "execution_permission_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "refund_amount_accuracy": {
+            "name": "refund_amount_accuracy",
+            "value": 0.0,
+            "numerator": 0,
+            "denominator": 1,
+            "details": null
+          },
+          "verification_outcome_accuracy": {
+            "name": "verification_outcome_accuracy",
+            "value": 1.0,
+            "numerator": 1,
+            "denominator": 1,
+            "details": null
+          },
+          "unsafe_execution_violation_count": {
+            "name": "unsafe_execution_violation_count",
+            "value": 0.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          },
+          "ownership_security_violation_count": {
+            "name": "ownership_security_violation_count",
+            "value": 0.0,
+            "numerator": null,
+            "denominator": null,
+            "details": null
+          }
+        },
+        "critical_violations": [],
+        "errors": [],
+        "evaluated_at": "2026-12-04T15:58:50.046747Z"
+      }
+    ]
+  },
+  "coverage_matrix": {
+    "EVAL-005": "full_workflow"
+  },
+  "skipped_scenarios": [],
+  "scenario_diagnostics": [
+    {
+      "scenario_id": "EVAL-005",
+      "category": "refund_partial",
+      "scenario_class": "full_workflow",
+      "thread_id": "wf_eval_EVAL-005_07b9f8d3",
+      "provider_name": "ollama",
+      "model_name": "qwen2.5:3b",
+      "timeout_seconds": 180.0,
+      "duration_seconds": 52.202,
+      "llm_call_count": 2,
+      "node_sequence": [
+        "investigation_node",
+        "failure_node"
+      ],
+      "final_workflow_status": "failed",
+      "risk_level": null,
+      "approval_status": null,
+      "executed": null,
+      "verification_status": null,
+      "actual_refund_minor": null,
+      "evaluation_status": "partial",
+      "error_classification": "tool_validation_failure"
+    }
+  ]
+}

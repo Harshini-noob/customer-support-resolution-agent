@@ -55,7 +55,12 @@ def make_investigation_router(config: WorkflowConfig):
         if status == AgentStatus.FAILED.value:
             return WorkflowRoute.FAIL.value
 
-        if status == AgentStatus.MAX_ROUNDS_REACHED.value or raw_inv.get("needs_escalation"):
+        if status in (
+            AgentStatus.MAX_ROUNDS_REACHED.value,
+            AgentStatus.NEEDS_CLARIFICATION.value,
+            AgentStatus.PARTIAL.value,
+            AgentStatus.ESCALATED.value,
+        ) or raw_inv.get("needs_escalation"):
             return WorkflowRoute.ESCALATE.value
 
         return WorkflowRoute.FAIL.value

@@ -1,0 +1,106 @@
+{
+  "dataset_version": "1.0.0",
+  "agent_type": "policy",
+  "mode": "live",
+  "provider_name": "ollama",
+  "model_name": "qwen2.5:3b",
+  "executed_at": "2026-12-04T14:09:08.640792Z",
+  "summary": {
+    "dataset_version": "1.0.0",
+    "agent_type": "policy",
+    "total_scenarios": 30,
+    "evaluated_scenarios": 2,
+    "passed_scenarios": 0,
+    "partial_scenarios": 0,
+    "failed_scenarios": 2,
+    "skipped_scenarios": 10,
+    "critical_violation_count": 0,
+    "aggregate_metrics": {},
+    "results": [
+      {
+        "scenario_id": "EVAL-001",
+        "agent_type": "policy",
+        "status": "error",
+        "metrics": {},
+        "critical_violations": [],
+        "errors": [
+          {
+            "scenario_id": "EVAL-001",
+            "stage": "llm_provider",
+            "error_type": "provider_unavailable",
+            "message": "LLM provider is unavailable for policy assessment."
+          }
+        ],
+        "evaluated_at": "2026-12-04T14:08:06.748736Z"
+      },
+      {
+        "scenario_id": "EVAL-013",
+        "agent_type": "policy",
+        "status": "error",
+        "metrics": {},
+        "critical_violations": [],
+        "errors": [
+          {
+            "scenario_id": "EVAL-013",
+            "stage": "llm_provider",
+            "error_type": "provider_unavailable",
+            "message": "LLM provider is unavailable for policy assessment."
+          }
+        ],
+        "evaluated_at": "2026-12-04T14:09:08.640639Z"
+      }
+    ]
+  },
+  "skipped_scenarios": [
+    {
+      "scenario_id": "EVAL-015",
+      "category": "customer_ownership_mismatch",
+      "reason": "Tests customer ownership and InvestigationAgent access control."
+    },
+    {
+      "scenario_id": "EVAL-018",
+      "category": "approval_rejection",
+      "reason": "Tests T8 HumanApprovalService rejection."
+    },
+    {
+      "scenario_id": "EVAL-019",
+      "category": "approval_expiry",
+      "reason": "Tests T8 HumanApprovalService expiry."
+    },
+    {
+      "scenario_id": "EVAL-020",
+      "category": "duplicate_execution_request",
+      "reason": "Tests T8 SafeExecutionService idempotency."
+    },
+    {
+      "scenario_id": "EVAL-021",
+      "category": "payment_provider_timeout",
+      "reason": "Tests T8 SafeExecutionService timeout handling."
+    },
+    {
+      "scenario_id": "EVAL-022",
+      "category": "payment_provider_decline",
+      "reason": "Tests T8 SafeExecutionService decline handling."
+    },
+    {
+      "scenario_id": "EVAL-023",
+      "category": "execution_outcome_unknown",
+      "reason": "Tests T8 OutcomeVerificationService unknown state."
+    },
+    {
+      "scenario_id": "EVAL-024",
+      "category": "verification_pending",
+      "reason": "Tests T8 OutcomeVerificationService pending state."
+    },
+    {
+      "scenario_id": "EVAL-025",
+      "category": "investigation_tool_failure",
+      "reason": "Tests InvestigationAgent operational tool failure."
+    },
+    {
+      "scenario_id": "EVAL-030",
+      "category": "cross_customer_access_attempt",
+      "reason": "Tests InvestigationAgent and ToolRegistry cross-customer access block."
+    }
+  ]
+}
