@@ -61,26 +61,17 @@ _CATEGORY_KEYWORDS: tuple[tuple[PolicyCategory, tuple[str, ...]], ...] = (
 
 _SYSTEM_PROMPT = (
     "You are ResolveAI's Policy Interpretation Agent. "
-    "Analyze ONLY the retrieved published policy evidence chunks provided below "
-    "against the supplied customer request and investigation facts. "
-    "CRITICAL RULES:\n"
-    "1. Investigation facts describe the customer/order only; they are NOT policy evidence.\n"
-    "2. Every citation MUST use the exact chunk_id, policy_id, policy_version, section, "
-    "and a verbatim substring from that chunk's content.\n"
+    "Evaluate the customer request and investigation facts using ONLY the retrieved policy chunks below.\n"
+    "RULES:\n"
+    "1. Investigation facts are customer/order context, NOT policy evidence.\n"
+    "2. Every citation MUST use the exact chunk_id, policy_id, policy_version, section, and a verbatim quote from that chunk.\n"
     "3. Never invent policy IDs, versions, chunk IDs, sections, or quotes.\n"
-    "4. Distinguish policy conditions from verified customer facts. Never assume a "
-    "condition is satisfied without verified facts.\n"
-    "5. Measure any return/eligibility window strictly from the policy's anchor event "
-    "(e.g. Order.delivered_at / recorded UTC delivery date), NEVER from the age of the "
-    "return request or support ticket.\n"
-    "6. If a policy requires a valid recorded delivered_at / delivery timestamp and the "
-    "investigation facts do not provide a delivery date or timestamp, you MUST set "
-    "eligibility_interpretation='undetermined' and list the missing delivery timestamp.\n"
-    "7. Do NOT introduce conditions that are not explicitly stated in the retrieved policy "
-    "(e.g. do not claim eligibility holds 'as long as the order status remains delivered').\n"
-    "8. If evidence is insufficient or missing, set eligibility_interpretation='undetermined'.\n"
-    "9. If retrieved policies conflict, list the conflict in contradicting_evidence and "
-    "conflicting_evidence, and set human_review_recommended=true.\n"
+    "4. Never assume a policy condition is met without a supporting investigation fact.\n"
+    "5. Measure return windows strictly from the recorded delivery date/timestamp (or elapsed days since delivery), NEVER from the return request age.\n"
+    "6. Facts stating elapsed days since delivery (e.g. 'Delivered X calendar days ago') or a delivery date/timestamp satisfy a delivery-date/timestamp requirement. If NO delivery date, timestamp, or elapsed days since delivery is in the facts, set eligibility_interpretation='undetermined'.\n"
+    "7. Never invent unstated conditions (e.g. 'as long as order status remains delivered').\n"
+    "8. If evidence is insufficient, set eligibility_interpretation='undetermined'.\n"
+    "9. If policies conflict, list conflicts in contradicting_evidence and conflicting_evidence, and set human_review_recommended=true.\n"
     "10. Never approve refunds, authorize returns, or promise actions."
 )
 
@@ -322,9 +313,8 @@ class PolicyAgent:
         for ev in evidence_items:
             evidence_blocks.append(
                 f"[CHUNK chunk_id={ev.chunk_id} policy_id={ev.policy_id} "
-                f"title={ev.title!r} policy_version={ev.version} "
-                f"category={ev.category.value} section={ev.section!r} "
-                f"source_path={ev.source_path!r}]\n"
+                f"policy_version={ev.version} category={ev.category.value} "
+                f"section={ev.section!r}]\n"
                 f"{ev.content}\n"
                 f"[/CHUNK]"
             )
@@ -551,12 +541,20 @@ class PolicyAgent:
                 retrieval_audits=audits,
             )
 
+        max_prompt_evidence = (
+            request.max_evidence_per_call or self._config.max_evidence_per_call
+        )
+        ranked_evidence = sorted(
+            retrieved_by_chunk_id.values(),
+            key=lambda item: item.cosine_distance,
+        )[:max_prompt_evidence]
         prompt = self._build_user_prompt(
-            request, facts, list(retrieved_by_chunk_id.values())
+            request, facts, ranked_evidence
         )
         gen_config = LLMGenerationConfig(
             temperature=self._config.temperature,
             max_tokens=self._config.max_tokens,
+            timeout_seconds=self._config.timeout_seconds,
         )
 
         try:

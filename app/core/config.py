@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     LLM_MODEL: str = "qwen2.5:3b"
     LLM_API_KEY: SecretStr | None = None
     LLM_TIMEOUT_SECONDS: float = 60.0
+    POLICY_AGENT_TIMEOUT_SECONDS: float = 120.0
     LLM_TEMPERATURE: float = 0.0
     LLM_MAX_TOKENS: int = 512
     LLM_STRUCTURED_MAX_RETRIES: int = 2
@@ -57,6 +58,15 @@ class Settings(BaseSettings):
     ALLOWED_AUTO_RESOLUTION_TYPES: list[str] = ["refund"]
     APPROVAL_EXPIRY_HOURS: int = 24
     ENFORCE_REVIEWER_SEPARATION_OF_DUTIES: bool = True
+
+    # T10.2 Authentication Foundation
+    AUTH_JWT_SECRET: SecretStr | None = None
+    AUTH_JWT_ALGORITHM: str = "HS256"
+    AUTH_JWT_ISSUER: str = "resolveai"
+    AUTH_JWT_AUDIENCE: str = "resolveai-api"
+    AUTH_ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    AUTH_PASSWORD_MIN_LENGTH: int = 8
+    AUTH_PASSWORD_MAX_LENGTH: int = 128
 
     model_config = SettingsConfigDict(
         env_file=".env",

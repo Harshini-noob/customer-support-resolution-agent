@@ -1,0 +1,216 @@
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status as http_status
+from sqlalchemy.orm import Session
+
+from app.api.dependencies.workflows import get_support_workflow_service
+from app.auth.dependencies import get_trusted_reviewer_context
+from app.db.models.enums import ApprovalStatus
+from app.db.session import get_db
+from app.schemas.reviewer_api import (
+    ReviewerApproveRequest,
+    ReviewerAuditListResponse,
+    ReviewerRejectRequest,
+    ReviewerWorkflowDetailResponse,
+    ReviewerWorkflowListResponse,
+    to_reviewer_audit_event,
+    to_reviewer_queue_item,
+    to_reviewer_workflow_detail,
+)
+from app.schemas.risk_approval import TrustedReviewerContext
+from app.services.exceptions import (
+    BusinessRuleViolationError,
+    OwnershipError,
+    ResourceNotFoundError,
+    ServiceError,
+    ValidationError,
+)
+from app.services.reviewer_workspace_service import ReviewerWorkspaceService
+from app.workflows.service import SupportWorkflowService
+
+router = APIRouter(prefix="/api/v1/reviewer", tags=["reviewer"])
+
+
+def _get_reviewer_workspace_service(
+    session: Session = Depends(get_db),
+) -> ReviewerWorkspaceService:
+    return ReviewerWorkspaceService(session)
+
+
+def _http_error_from_service(exc: ServiceError) -> HTTPException:
+    if isinstance(exc, OwnershipError):
+        return HTTPException(
+            status_code=http_status.HTTP_403_FORBIDDEN, detail=exc.message
+        )
+    if isinstance(exc, ResourceNotFoundError):
+        return HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND, detail=exc.message
+        )
+    if isinstance(exc, ValidationError):
+        return HTTPException(
+            status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.message
+        )
+    if isinstance(exc, BusinessRuleViolationError):
+        return HTTPException(
+            status_code=http_status.HTTP_409_CONFLICT, detail=exc.message
+        )
+    return HTTPException(
+        status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail="An internal service error occurred.",
+    )
+
+
+@router.get("/workflows", response_model=ReviewerWorkflowListResponse)
+def list_reviewer_workflows(
+    status: ApprovalStatus | None = Query(default=None),
+    risk_level: str | None = Query(default=None, max_length=16),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    reviewer: TrustedReviewerContext = Depends(get_trusted_reviewer_context),
+    workspace_service: ReviewerWorkspaceService = Depends(
+        _get_reviewer_workspace_service
+    ),
+) -> ReviewerWorkflowListResponse:
+    """List bounded approval-gated workflows for reviewer assessment."""
+    try:
+        records = workspace_service.list_approval_workflows(
+            reviewer=reviewer,
+            status=status,
+            risk_level=risk_level,
+            limit=limit,
+            offset=offset,
+        )
+    except ServiceError as exc:
+        raise _http_error_from_service(exc) from exc
+
+    return ReviewerWorkflowListResponse(
+        workflows=[to_reviewer_queue_item(r) for r in records],
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/workflows/{thread_id}", response_model=ReviewerWorkflowDetailResponse
+)
+async def get_reviewer_workflow(
+    thread_id: str,
+    reviewer: TrustedReviewerContext = Depends(get_trusted_reviewer_context),
+    workflow_service: SupportWorkflowService = Depends(get_support_workflow_service),
+    workspace_service: ReviewerWorkspaceService = Depends(
+        _get_reviewer_workspace_service
+    ),
+) -> ReviewerWorkflowDetailResponse:
+    """Return reviewer-safe details for a support workflow."""
+    try:
+        result = await workflow_service.get_workflow_state_for_reviewer(
+            thread_id, reviewer=reviewer
+        )
+        customer = workspace_service.get_customer_summary(
+            result.customer_id, reviewer=reviewer
+        )
+    except ServiceError as exc:
+        raise _http_error_from_service(exc) from exc
+
+    return to_reviewer_workflow_detail(
+        result,
+        customer_name=customer.name if customer is not None else None,
+    )
+
+
+@router.post(
+    "/workflows/{thread_id}/approve",
+    response_model=ReviewerWorkflowDetailResponse,
+)
+async def approve_reviewer_workflow(
+    thread_id: str,
+    payload: ReviewerApproveRequest,
+    reviewer: TrustedReviewerContext = Depends(get_trusted_reviewer_context),
+    workflow_service: SupportWorkflowService = Depends(get_support_workflow_service),
+    workspace_service: ReviewerWorkspaceService = Depends(
+        _get_reviewer_workspace_service
+    ),
+    session: Session = Depends(get_db),
+) -> ReviewerWorkflowDetailResponse:
+    """Approve a pending workflow and resume execution through existing services."""
+    try:
+        result = await workflow_service.approve_workflow_for_reviewer(
+            thread_id,
+            reviewer=reviewer,
+            comments=payload.comments,
+        )
+        session.commit()
+        customer = workspace_service.get_customer_summary(
+            result.customer_id, reviewer=reviewer
+        )
+    except ServiceError as exc:
+        raise _http_error_from_service(exc) from exc
+
+    return to_reviewer_workflow_detail(
+        result,
+        customer_name=customer.name if customer is not None else None,
+    )
+
+
+@router.post(
+    "/workflows/{thread_id}/reject",
+    response_model=ReviewerWorkflowDetailResponse,
+)
+async def reject_reviewer_workflow(
+    thread_id: str,
+    payload: ReviewerRejectRequest,
+    reviewer: TrustedReviewerContext = Depends(get_trusted_reviewer_context),
+    workflow_service: SupportWorkflowService = Depends(get_support_workflow_service),
+    workspace_service: ReviewerWorkspaceService = Depends(
+        _get_reviewer_workspace_service
+    ),
+    session: Session = Depends(get_db),
+) -> ReviewerWorkflowDetailResponse:
+    """Reject a pending workflow without executing financial actions."""
+    try:
+        result = await workflow_service.reject_workflow_for_reviewer(
+            thread_id,
+            reviewer=reviewer,
+            comments=payload.reason,
+        )
+        session.commit()
+        customer = workspace_service.get_customer_summary(
+            result.customer_id, reviewer=reviewer
+        )
+    except ServiceError as exc:
+        raise _http_error_from_service(exc) from exc
+
+    return to_reviewer_workflow_detail(
+        result,
+        customer_name=customer.name if customer is not None else None,
+    )
+
+
+@router.get(
+    "/workflows/{thread_id}/audit", response_model=ReviewerAuditListResponse
+)
+async def get_reviewer_workflow_audit(
+    thread_id: str,
+    reviewer: TrustedReviewerContext = Depends(get_trusted_reviewer_context),
+    workflow_service: SupportWorkflowService = Depends(get_support_workflow_service),
+    workspace_service: ReviewerWorkspaceService = Depends(
+        _get_reviewer_workspace_service
+    ),
+) -> ReviewerAuditListResponse:
+    """Return chronological, sanitized audit events for a workflow."""
+    try:
+        result = await workflow_service.get_workflow_state_for_reviewer(
+            thread_id, reviewer=reviewer
+        )
+        events = workspace_service.list_audit_events(
+            reviewer=reviewer,
+            workflow_id=result.thread_id,
+            customer_id=result.customer_id,
+        )
+    except ServiceError as exc:
+        raise _http_error_from_service(exc) from exc
+
+    return ReviewerAuditListResponse(
+        thread_id=result.thread_id,
+        events=[to_reviewer_audit_event(e) for e in events],
+    )

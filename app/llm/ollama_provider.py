@@ -164,9 +164,14 @@ class OllamaLLMProvider:
             payload["format"] = request.response_format
         return payload
 
-    async def _post_chat(self, payload: dict[str, Any]) -> httpx.Response:
+    async def _post_chat(
+        self, payload: dict[str, Any], *, timeout_seconds: float | None = None
+    ) -> httpx.Response:
         endpoint = f"{self._base_url}/api/chat"
-        timeout = httpx.Timeout(self._timeout_seconds)
+        effective_timeout = (
+            self._timeout_seconds if timeout_seconds is None else float(timeout_seconds)
+        )
+        timeout = httpx.Timeout(effective_timeout)
 
         if self._http_client is not None:
             return await self._http_client.post(endpoint, json=payload, timeout=timeout)
@@ -298,6 +303,11 @@ class OllamaLLMProvider:
     async def generate(self, request: LLMRequest) -> LLMResponse:
         """Generate a validated text response from local Ollama /api/chat."""
         payload = self._build_payload(request)
+        effective_timeout = (
+            request.config.timeout_seconds
+            if request.config is not None and request.config.timeout_seconds is not None
+            else self._timeout_seconds
+        )
         start = perf_counter()
         with start_span(
             "llm.generate",
@@ -308,7 +318,9 @@ class OllamaLLMProvider:
             },
         ) as llm_span:
             try:
-                response = await self._post_chat(payload)
+                response = await self._post_chat(
+                    payload, timeout_seconds=effective_timeout
+                )
             except httpx.TimeoutException as exc:
                 elapsed_s = perf_counter() - start
                 get_metrics().record_llm_request(
@@ -323,16 +335,16 @@ class OllamaLLMProvider:
                 mark_span_error(
                     llm_span,
                     code="llm_timeout",
-                    message=f"Ollama request timed out after {self._timeout_seconds:.1f}s.",
+                    message=f"Ollama request timed out after {effective_timeout:.1f}s.",
                     error_type="LLMTimeoutError",
                 )
                 logger.warning(
                     "Ollama request timed out for model '%s' after %.1fs.",
                     self._model_name,
-                    self._timeout_seconds,
+                    effective_timeout,
                 )
                 raise LLMTimeoutError(
-                    f"Ollama request timed out after {self._timeout_seconds:.1f}s."
+                    f"Ollama request timed out after {effective_timeout:.1f}s."
                 ) from exc
             except httpx.RequestError as exc:
                 elapsed_s = perf_counter() - start

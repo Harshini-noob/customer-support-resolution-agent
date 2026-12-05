@@ -52,7 +52,7 @@ from app.services.human_approval_service import (
 from app.services.outcome_verification_service import OutcomeVerificationService
 from app.services.risk_assessment_service import RiskAssessmentService
 from app.services.safe_execution_service import SafeExecutionService
-from app.tools.context import TrustedCustomerContext
+from app.tools.context import TrustedCustomerContext, create_trusted_customer_context
 from app.workflows.graph import build_support_workflow_graph
 from app.workflows.state import (
     SupportWorkflowState,
@@ -89,6 +89,18 @@ def _require_authenticated_context(
     return context
 
 
+def _require_authenticated_reviewer(
+    reviewer: TrustedReviewerContext | None,
+) -> TrustedReviewerContext:
+    if (
+        reviewer is None
+        or not isinstance(reviewer, TrustedReviewerContext)
+        or not reviewer.is_authenticated
+    ):
+        raise OwnershipError("WorkflowThread", "unauthenticated_reviewer")
+    return reviewer
+
+
 class SupportWorkflowService:
     """Application service boundary for starting, inspecting, and resuming workflows."""
 
@@ -113,6 +125,7 @@ class SupportWorkflowService:
             max_graph_steps=settings.WORKFLOW_MAX_GRAPH_STEPS,
         )
         self._approval_service = approval_service
+        self._checkpointer = checkpointer
         self._graph = build_support_workflow_graph(
             investigation_agent=investigation_agent,
             policy_agent=policy_agent,
@@ -170,6 +183,7 @@ class SupportWorkflowService:
         return WorkflowExecutionResult(
             thread_id=thread_id,
             customer_id=values["customer_id"],
+            customer_request=values.get("customer_request"),
             resumed=resumed,
             current_stage=WorkflowStage(
                 values.get("current_stage", WorkflowStage.INVESTIGATION.value)
@@ -391,6 +405,151 @@ class SupportWorkflowService:
             resumed=False,
             has_pending_next=bool(snapshot.next),
         )
+
+    async def list_workflows_for_customer(
+        self,
+        *,
+        context: TrustedCustomerContext | None,
+        offset: int = 0,
+        limit: int = 20,
+    ) -> list[WorkflowExecutionResult]:
+        """List workflows belonging exclusively to the authenticated customer."""
+        verified_ctx = _require_authenticated_context(context)
+        if offset < 0:
+            raise ValidationError("offset must be non-negative.")
+        if limit < 1 or limit > 100:
+            raise ValidationError("limit must be between 1 and 100.")
+
+        seen_threads: set[str] = set()
+        matched_thread_ids: list[str] = []
+        async for cp_tuple in self._checkpointer.alist(None):
+            thread_id = cp_tuple.config.get("configurable", {}).get("thread_id")
+            if not isinstance(thread_id, str) or not thread_id or thread_id in seen_threads:
+                continue
+            seen_threads.add(thread_id)
+            values = cp_tuple.checkpoint.get("channel_values", {})
+            if values.get("customer_id") == verified_ctx.customer_id:
+                matched_thread_ids.append(thread_id)
+
+        paginated_ids = matched_thread_ids[offset : offset + limit]
+        results: list[WorkflowExecutionResult] = []
+        for tid in paginated_ids:
+            snapshot = await self._graph.aget_state({"configurable": {"thread_id": tid}})
+            if snapshot and snapshot.values and snapshot.values.get("customer_id") == verified_ctx.customer_id:
+                results.append(
+                    self._to_execution_result(
+                        snapshot.values,
+                        thread_id=tid,
+                        resumed=False,
+                        has_pending_next=bool(snapshot.next),
+                    )
+                )
+        return results
+
+    async def respond_to_information_request(
+        self,
+        thread_id: str,
+        *,
+        response_text: str,
+        context: TrustedCustomerContext | None,
+    ) -> WorkflowExecutionResult:
+        """Resume a NEEDS_INFORMATION workflow with customer-supplied clarification."""
+        verified_ctx = _require_authenticated_context(context)
+        if not isinstance(thread_id, str) or not thread_id.strip():
+            raise ValidationError("thread_id must be a non-empty string.")
+        if not isinstance(response_text, str) or not response_text.strip():
+            raise ValidationError("response_text must not be empty.")
+        cleaned_response = response_text.strip()
+        if len(cleaned_response) > 2000:
+            raise ValidationError("response_text must not exceed 2000 characters.")
+
+        cleaned_id = thread_id.strip()
+        snapshot = await self._graph.aget_state(
+            {"configurable": {"thread_id": cleaned_id}}
+        )
+        if not snapshot or not snapshot.values:
+            raise ResourceNotFoundError("WorkflowThread", cleaned_id)
+
+        if snapshot.values.get("customer_id") != verified_ctx.customer_id:
+            raise OwnershipError("WorkflowThread", cleaned_id)
+
+        current_status = snapshot.values.get("workflow_status")
+        if current_status != WorkflowStatus.NEEDS_INFORMATION.value:
+            raise BusinessRuleViolationError(
+                f"Workflow thread '{cleaned_id}' is in status '{current_status}' "
+                "and is not awaiting customer information."
+            )
+
+        prior_request = str(snapshot.values.get("customer_request", "")).strip()
+        updated_request = (
+            f"{prior_request}\n\nCustomer follow-up information:\n{cleaned_response}"
+            if prior_request
+            else cleaned_response
+        )
+        now = datetime.now(UTC).isoformat()
+        resumed_state: SupportWorkflowState = {
+            "thread_id": cleaned_id,
+            "customer_id": verified_ctx.customer_id,
+            "customer_request": updated_request,
+            "order_id": snapshot.values.get("order_id"),
+            "selected_refund_items": list(snapshot.values.get("selected_refund_items", [])),
+            "requested_policy_categories": list(
+                snapshot.values.get("requested_policy_categories", [])
+            ),
+            "investigation_result": None,
+            "policy_result": None,
+            "resolution_result": None,
+            "risk_assessment": None,
+            "proposal_fingerprint": None,
+            "current_stage": WorkflowStage.INVESTIGATION.value,
+            "workflow_status": WorkflowStatus.RUNNING.value,
+            "investigation_attempts": 0,
+            "policy_attempts": 0,
+            "resolution_attempts": 0,
+            "node_sequence": list(snapshot.values.get("node_sequence", [])),
+            "errors": list(snapshot.values.get("errors", [])),
+            "escalation_reason": None,
+            "started_at": snapshot.values.get("started_at", now),
+            "updated_at": now,
+            "completion_metadata": dict(snapshot.values.get("completion_metadata", {})),
+        }
+        if snapshot.values.get("origin_traceparent") is not None:
+            resumed_state["origin_traceparent"] = snapshot.values["origin_traceparent"]
+
+        run_cfg = self._runnable_config(cleaned_id, verified_ctx)
+        wf_logger = logging.getLogger(__name__)
+        with correlation_scope(
+            workflow_id=cleaned_id,
+            customer_id=verified_ctx.customer_id,
+            generate_if_missing=True,
+        ):
+            with start_span(
+                "workflow.respond",
+                attributes={
+                    "workflow.id": cleaned_id,
+                    "customer.ref": hash_customer_id(verified_ctx.customer_id),
+                },
+            ) as span:
+                log_event(
+                    wf_logger,
+                    logging.INFO,
+                    "workflow.customer_responded",
+                    "Resuming NEEDS_INFORMATION workflow with customer response.",
+                    attributes={"resumed": True},
+                )
+                await self._graph.ainvoke(resumed_state, config=run_cfg)
+                updated = await self._graph.aget_state(
+                    {"configurable": {"thread_id": cleaned_id}}
+                )
+                result = self._to_execution_result(
+                    updated.values,
+                    thread_id=cleaned_id,
+                    resumed=True,
+                    has_pending_next=bool(updated.next),
+                )
+                span.set_attribute("workflow.status", result.workflow_status.value)
+                span.set_attribute("workflow.stage", result.current_stage.value)
+                return result
 
     async def resume_workflow(
         self,
@@ -659,3 +818,79 @@ class SupportWorkflowService:
                     attributes={"workflow_status": result.workflow_status.value},
                 )
                 return result
+
+    async def _reviewer_workflow_customer_context(
+        self,
+        thread_id: str,
+        *,
+        reviewer: TrustedReviewerContext | None,
+    ) -> tuple[str, TrustedCustomerContext]:
+        _require_authenticated_reviewer(reviewer)
+        if not isinstance(thread_id, str) or not thread_id.strip():
+            raise ValidationError("thread_id must be a non-empty string.")
+        cleaned_id = thread_id.strip()
+        snapshot = await self._graph.aget_state(
+            {"configurable": {"thread_id": cleaned_id}}
+        )
+        if not snapshot or not snapshot.values:
+            raise ResourceNotFoundError("WorkflowThread", cleaned_id)
+        customer_id = snapshot.values.get("customer_id")
+        if isinstance(customer_id, bool) or not isinstance(customer_id, int) or customer_id <= 0:
+            raise BusinessRuleViolationError(
+                f"Workflow thread '{cleaned_id}' has invalid customer ownership metadata."
+            )
+        return cleaned_id, create_trusted_customer_context(
+            customer_id,
+            auth_source="reviewer_workspace",
+            authenticated=True,
+        )
+
+    async def get_workflow_state_for_reviewer(
+        self,
+        thread_id: str,
+        *,
+        reviewer: TrustedReviewerContext | None,
+    ) -> WorkflowExecutionResult:
+        """Inspect persisted workflow state on behalf of an authenticated reviewer."""
+        cleaned_id, customer_ctx = await self._reviewer_workflow_customer_context(
+            thread_id, reviewer=reviewer
+        )
+        return await self.get_workflow_state(cleaned_id, context=customer_ctx)
+
+    async def approve_workflow_for_reviewer(
+        self,
+        thread_id: str,
+        *,
+        reviewer: TrustedReviewerContext | None,
+        comments: str | None = None,
+    ) -> WorkflowExecutionResult:
+        """Approve and resume a pending workflow on behalf of an authenticated reviewer."""
+        verified_reviewer = _require_authenticated_reviewer(reviewer)
+        cleaned_id, customer_ctx = await self._reviewer_workflow_customer_context(
+            thread_id, reviewer=verified_reviewer
+        )
+        return await self.approve_workflow_and_resume(
+            cleaned_id,
+            reviewer=verified_reviewer,
+            context=customer_ctx,
+            comments=comments,
+        )
+
+    async def reject_workflow_for_reviewer(
+        self,
+        thread_id: str,
+        *,
+        reviewer: TrustedReviewerContext | None,
+        comments: str | None = None,
+    ) -> WorkflowExecutionResult:
+        """Reject a pending workflow on behalf of an authenticated reviewer."""
+        verified_reviewer = _require_authenticated_reviewer(reviewer)
+        cleaned_id, customer_ctx = await self._reviewer_workflow_customer_context(
+            thread_id, reviewer=verified_reviewer
+        )
+        return await self.reject_workflow(
+            cleaned_id,
+            reviewer=verified_reviewer,
+            context=customer_ctx,
+            comments=comments,
+        )

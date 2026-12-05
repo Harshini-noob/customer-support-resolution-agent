@@ -1,0 +1,107 @@
+import type { BadgeVariant } from "@/components";
+import type { CustomerWorkflowSummary, WorkflowStatus } from "@/types/api";
+
+export interface WorkflowStatusDisplay {
+  label: string;
+  variant: BadgeVariant;
+}
+
+export function getWorkflowStatusDisplay(status: WorkflowStatus): WorkflowStatusDisplay {
+  switch (status) {
+    case "completed":
+      return { label: "Resolved", variant: "success" };
+    case "needs_information":
+      return { label: "Awaiting Your Response", variant: "warning" };
+    case "awaiting_approval":
+      return { label: "Under Review", variant: "info" };
+    case "pending_verification":
+      return { label: "Pending Verification", variant: "info" };
+    case "running":
+    case "interrupted":
+      return { label: "In Progress", variant: "info" };
+    case "escalated":
+      return { label: "Escalated", variant: "warning" };
+    case "rejected":
+      return { label: "Rejected", variant: "danger" };
+    case "failed":
+      return { label: "Failed", variant: "danger" };
+  }
+}
+
+export function getOrderStatusVariant(status: string): BadgeVariant {
+  switch (status.toLowerCase()) {
+    case "delivered":
+    case "paid":
+      return "success";
+    case "processing":
+    case "shipped":
+      return "info";
+    case "pending":
+      return "warning";
+    case "cancelled":
+    case "refunded":
+      return "neutral";
+    default:
+      return "neutral";
+  }
+}
+
+export function formatMinorCurrency(amountMinor: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: currency.toUpperCase(),
+    }).format(amountMinor / 100);
+  } catch {
+    return `${(amountMinor / 100).toFixed(2)} ${currency}`;
+  }
+}
+
+export function formatIsoDate(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) {
+    return isoString;
+  }
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
+export interface WorkflowSummaryCounts {
+  total: number;
+  inProgress: number;
+  awaitingResponse: number;
+  resolved: number;
+}
+
+export function computeWorkflowCounts(
+  workflows: CustomerWorkflowSummary[],
+): WorkflowSummaryCounts {
+  let inProgress = 0;
+  let awaitingResponse = 0;
+  let resolved = 0;
+
+  for (const wf of workflows) {
+    if (wf.workflow_status === "needs_information" || wf.needs_information) {
+      awaitingResponse += 1;
+    } else if (wf.workflow_status === "completed") {
+      resolved += 1;
+    } else if (
+      wf.workflow_status === "running" ||
+      wf.workflow_status === "interrupted" ||
+      wf.workflow_status === "awaiting_approval" ||
+      wf.workflow_status === "pending_verification" ||
+      wf.workflow_status === "escalated"
+    ) {
+      inProgress += 1;
+    }
+  }
+
+  return {
+    total: workflows.length,
+    inProgress,
+    awaitingResponse,
+    resolved,
+  };
+}

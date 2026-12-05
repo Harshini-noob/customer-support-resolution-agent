@@ -53,3 +53,21 @@ class DatabaseOperationError(ServiceError):
     """Safe wrapper for unexpected database failures without leaking internals."""
 
     error_code = "database_error"
+
+
+class AuthenticationError(ServiceError):
+    """Raised when authentication fails (invalid credentials, token, or inactive account)."""
+
+    error_code = "authentication_failed"
+
+
+class AuthorizationError(ServiceError):
+    """Raised when an authenticated principal lacks the required role or permission."""
+
+    error_code = "authorization_denied"
+
+
+class AuthConfigurationError(ServiceError):
+    """Raised when required authentication configuration is missing or invalid."""
+
+    error_code = "auth_configuration_error"

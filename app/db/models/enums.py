@@ -89,6 +89,13 @@ class ResolutionType(StrEnum):
     NO_ACTION = "no_action"
 
 
+class AccountRole(StrEnum):
+    """Authenticated user account roles."""
+
+    CUSTOMER = "customer"
+    REVIEWER = "reviewer"
+
+
 def enum_values(enum_cls: type[StrEnum]) -> list[str]:
     """Return StrEnum .value strings so SQLAlchemy persists lowercase values."""
     return [member.value for member in enum_cls]

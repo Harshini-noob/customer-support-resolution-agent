@@ -66,6 +66,7 @@ class PolicyAgentConfig(BaseModel):
     temperature: float = Field(default=0.0, ge=0.0, le=1.0)
     max_tokens: int = Field(default=1024, ge=128, le=4096)
     structured_max_retries: int = Field(default=2, ge=0, le=5)
+    timeout_seconds: float | None = Field(default=None, gt=0.0, le=600.0)
 
 
 class PolicyAgentRequest(BaseModel):

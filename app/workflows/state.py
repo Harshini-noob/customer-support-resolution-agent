@@ -167,6 +167,7 @@ class WorkflowExecutionResult(BaseModel):
 
     thread_id: str
     customer_id: int
+    customer_request: str | None = None
     resumed: bool
     current_stage: WorkflowStage
     workflow_status: WorkflowStatus

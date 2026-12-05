@@ -1,0 +1,106 @@
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from functools import lru_cache
+
+from fastapi import Depends
+from sqlalchemy.orm import Session
+
+from app.agents.investigation_agent import InvestigationAgent
+from app.agents.policy_agent import PolicyAgent
+from app.agents.policy_agent_schemas import PolicyAgentConfig
+from app.agents.resolution_agent import ResolutionAgent
+from app.core.config import settings
+from app.db.session import get_db
+from app.integrations import (
+    MockPaymentProvider,
+    MockShippingProvider,
+    PaymentIntegrationGateway,
+    ShippingIntegrationGateway,
+)
+from app.llm import get_llm_provider
+from app.policies.embeddings import create_embedding_provider
+from app.services.audit_service import AuditService
+from app.services.dependencies import create_repository_bundle
+from app.services.human_approval_service import HumanApprovalService
+from app.services.investigation_service import InvestigationService
+from app.services.outcome_verification_service import OutcomeVerificationService
+from app.services.policy_retrieval_service import PolicyRetrievalService
+from app.services.refund_calculation_service import RefundCalculationService
+from app.services.return_eligibility_service import ReturnEligibilityService
+from app.services.risk_assessment_service import RiskAssessmentService
+from app.services.safe_execution_service import SafeExecutionService
+from app.tools import create_investigation_tool_registry, create_policy_tool_registry
+from app.workflows.service import SupportWorkflowService, open_sqlite_checkpointer
+
+
+@lru_cache
+def get_default_payment_gateway() -> PaymentIntegrationGateway:
+    """Return the shared simulated payment gateway (mock-only; no real funds moved)."""
+    return PaymentIntegrationGateway(MockPaymentProvider())
+
+
+@lru_cache
+def get_default_shipping_gateway() -> ShippingIntegrationGateway:
+    """Return the shared simulated shipping gateway (mock-only; no real shipments)."""
+    return ShippingIntegrationGateway(MockShippingProvider())
+
+
+async def get_support_workflow_service(
+    session: Session = Depends(get_db),
+) -> AsyncIterator[SupportWorkflowService]:
+    """Provide a SupportWorkflowService wired to the request DB session and checkpointer.
+
+    Execution and verification use simulated mock payment/shipping gateways by default.
+    """
+    repo_bundle = create_repository_bundle(session)
+    llm_provider = get_llm_provider()
+    embedding_provider = create_embedding_provider()
+
+    inv_registry = create_investigation_tool_registry(repo_bundle)
+
+    pol_registry = create_policy_tool_registry(session, embedding_provider)
+
+    eligibility_service = ReturnEligibilityService(repo_bundle)
+    refund_service = RefundCalculationService(repo_bundle)
+    audit_service = AuditService(session)
+    approval_service = HumanApprovalService(session, audit_service=audit_service)
+    risk_service = RiskAssessmentService()
+
+    payment_gateway = get_default_payment_gateway()
+    shipping_gateway = get_default_shipping_gateway()
+    execution_service = SafeExecutionService(
+        payment_gateway=payment_gateway,
+        shipping_gateway=shipping_gateway,
+        refund_service=refund_service,
+        audit_service=audit_service,
+    )
+    verification_service = OutcomeVerificationService(
+        payment_gateway=payment_gateway,
+        shipping_gateway=shipping_gateway,
+    )
+
+    inv_agent = InvestigationAgent(llm_provider, inv_registry)
+    pol_agent = PolicyAgent(
+        llm_provider,
+        pol_registry,
+        config=PolicyAgentConfig(timeout_seconds=settings.POLICY_AGENT_TIMEOUT_SECONDS),
+    )
+    res_agent = ResolutionAgent(
+        llm_provider,
+        eligibility_service=eligibility_service,
+        refund_service=refund_service,
+    )
+
+    async with open_sqlite_checkpointer() as checkpointer:
+        yield SupportWorkflowService(
+            investigation_agent=inv_agent,
+            policy_agent=pol_agent,
+            resolution_agent=res_agent,
+            checkpointer=checkpointer,
+            risk_service=risk_service,
+            approval_service=approval_service,
+            execution_service=execution_service,
+            verification_service=verification_service,
+            audit_service=audit_service,
+        )

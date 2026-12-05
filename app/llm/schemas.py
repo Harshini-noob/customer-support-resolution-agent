@@ -72,6 +72,7 @@ class LLMGenerationConfig(BaseModel):
     max_tokens: int = Field(default=512, ge=1, le=8192)
     top_p: float | None = Field(default=None, gt=0.0, le=1.0)
     stop: list[str] | None = None
+    timeout_seconds: float | None = Field(default=None, gt=0.0, le=600.0)
 
 
 class LLMRequest(BaseModel):

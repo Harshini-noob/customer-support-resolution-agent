@@ -25,3 +25,4 @@ env/
 htmlcov/
 .tox/
 .nox/
+node modules/

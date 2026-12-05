@@ -3,6 +3,7 @@ from app.db.models.approval_request import ApprovalRequest
 from app.db.models.audit_event import AuditEvent
 from app.db.models.customer import Customer
 from app.db.models.enums import (
+    AccountRole,
     ApprovalStatus,
     InspectionStatus,
     OrderStatus,
@@ -20,8 +21,10 @@ from app.db.models.policy_chunk import PolicyChunk
 from app.db.models.policy_document import PolicyDocument
 from app.db.models.return_request import Return
 from app.db.models.ticket import Ticket
+from app.db.models.user_account import UserAccount
 
 __all__ = [
+    "AccountRole",
     "ApprovalRequest",
     "ApprovalStatus",
     "AuditEvent",
@@ -42,4 +45,5 @@ __all__ = [
     "Ticket",
     "TicketCategory",
     "TicketStatus",
+    "UserAccount",
 ]

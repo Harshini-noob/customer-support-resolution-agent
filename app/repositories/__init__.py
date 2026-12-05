@@ -5,6 +5,7 @@ from app.repositories.payment_repository import PaymentRepository
 from app.repositories.policy_repository import PolicyRepository
 from app.repositories.return_repository import ReturnRepository
 from app.repositories.ticket_repository import TicketRepository
+from app.repositories.user_account_repository import UserAccountRepository
 
 __all__ = [
     "BaseRepository",
@@ -15,4 +16,5 @@ __all__ = [
     "RecordNotFoundError",
     "ReturnRepository",
     "TicketRepository",
+    "UserAccountRepository",
 ]

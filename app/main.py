@@ -2,7 +2,10 @@ from time import perf_counter
 
 from fastapi import FastAPI, HTTPException, Request, Response
 
+from app.api.routes.auth import router as auth_router
+from app.api.routes.customer import router as customer_router
 from app.api.routes.health import router as health_router
+from app.api.routes.reviewer import router as reviewer_router
 from app.core.config import settings
 from app.observability import (
     configure_logging,
@@ -52,6 +55,9 @@ def prometheus_metrics() -> Response:
 
 
 app.include_router(health_router)
+app.include_router(auth_router)
+app.include_router(customer_router)
+app.include_router(reviewer_router)
 
 
 @app.get("/", tags=["root"])
