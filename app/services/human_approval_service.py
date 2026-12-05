@@ -20,6 +20,7 @@ from app.integrations.execution_authorization import (
     ExecutionAuthorization,
     issue_execution_authorization,
 )
+from app.observability import get_metrics
 from app.schemas.risk_approval import (
     ApprovalRequestRecord,
     RiskAssessmentResult,
@@ -132,6 +133,7 @@ class HumanApprovalService(BaseService):
         )
         self.session.add(record)
         self.session.flush()
+        get_metrics().record_approval_transition(status=ApprovalStatus.PENDING.value)
 
         self._audit.record_event(
             workflow_id=record.workflow_id,
@@ -231,6 +233,7 @@ class HumanApprovalService(BaseService):
         if record.status == ApprovalStatus.PENDING and current >= _to_utc(record.expires_at):
             record.status = ApprovalStatus.EXPIRED
             self.session.flush()
+            get_metrics().record_approval_transition(status=ApprovalStatus.EXPIRED.value)
             raise BusinessRuleViolationError("Approval request has expired.")
 
         if record.status != ApprovalStatus.PENDING:
@@ -247,6 +250,11 @@ class HumanApprovalService(BaseService):
         record.reviewer_comments = comments
         record.decided_at = current
         self.session.flush()
+        wait_seconds = (current - _to_utc(record.created_at)).total_seconds()
+        get_metrics().record_approval_transition(
+            status=ApprovalStatus.APPROVED.value,
+            wait_duration_seconds=wait_seconds,
+        )
 
         self._audit.record_event(
             workflow_id=record.workflow_id,
@@ -290,6 +298,11 @@ class HumanApprovalService(BaseService):
         record.reviewer_comments = comments
         record.decided_at = current
         self.session.flush()
+        wait_seconds = (current - _to_utc(record.created_at)).total_seconds()
+        get_metrics().record_approval_transition(
+            status=ApprovalStatus.REJECTED.value,
+            wait_duration_seconds=wait_seconds,
+        )
 
         self._audit.record_event(
             workflow_id=record.workflow_id,

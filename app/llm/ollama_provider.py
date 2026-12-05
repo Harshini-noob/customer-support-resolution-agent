@@ -3,12 +3,14 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Sequence
+from time import perf_counter
 from typing import Any, TypeVar
 
 import httpx
 from pydantic import BaseModel
 
 from app.core.config import settings
+from app.observability import get_metrics, mark_span_error, start_span
 from app.llm.exceptions import (
     LLMConfigurationError,
     LLMInvalidResponseError,
@@ -296,28 +298,94 @@ class OllamaLLMProvider:
     async def generate(self, request: LLMRequest) -> LLMResponse:
         """Generate a validated text response from local Ollama /api/chat."""
         payload = self._build_payload(request)
-        try:
-            response = await self._post_chat(payload)
-        except httpx.TimeoutException as exc:
-            logger.warning(
-                "Ollama request timed out for model '%s' after %.1fs.",
-                self._model_name,
-                self._timeout_seconds,
-            )
-            raise LLMTimeoutError(
-                f"Ollama request timed out after {self._timeout_seconds:.1f}s."
-            ) from exc
-        except httpx.RequestError as exc:
-            logger.error(
-                "Ollama connection error for model '%s' (%s).",
-                self._model_name,
-                exc.__class__.__name__,
-            )
-            raise LLMProviderUnavailableError(
-                "Local Ollama service is unavailable."
-            ) from exc
+        start = perf_counter()
+        with start_span(
+            "llm.generate",
+            attributes={
+                "llm.provider": self.provider_name,
+                "llm.model": self._model_name,
+                "llm.mode": "chat",
+            },
+        ) as llm_span:
+            try:
+                response = await self._post_chat(payload)
+            except httpx.TimeoutException as exc:
+                elapsed_s = perf_counter() - start
+                get_metrics().record_llm_request(
+                    provider=self.provider_name,
+                    model=self._model_name,
+                    status="timeout",
+                    duration_seconds=elapsed_s,
+                    error_category="llm_timeout",
+                )
+                llm_span.set_attribute("llm.duration_ms", round(elapsed_s * 1000.0, 2))
+                llm_span.set_attribute("llm.outcome", "timeout")
+                mark_span_error(
+                    llm_span,
+                    code="llm_timeout",
+                    message=f"Ollama request timed out after {self._timeout_seconds:.1f}s.",
+                    error_type="LLMTimeoutError",
+                )
+                logger.warning(
+                    "Ollama request timed out for model '%s' after %.1fs.",
+                    self._model_name,
+                    self._timeout_seconds,
+                )
+                raise LLMTimeoutError(
+                    f"Ollama request timed out after {self._timeout_seconds:.1f}s."
+                ) from exc
+            except httpx.RequestError as exc:
+                elapsed_s = perf_counter() - start
+                get_metrics().record_llm_request(
+                    provider=self.provider_name,
+                    model=self._model_name,
+                    status="unavailable",
+                    duration_seconds=elapsed_s,
+                    error_category="llm_provider_unavailable",
+                )
+                llm_span.set_attribute("llm.duration_ms", round(elapsed_s * 1000.0, 2))
+                llm_span.set_attribute("llm.outcome", "unavailable")
+                mark_span_error(
+                    llm_span,
+                    code="llm_provider_unavailable",
+                    message="Local Ollama service is unavailable.",
+                    error_type="LLMProviderUnavailableError",
+                )
+                logger.error(
+                    "Ollama connection error for model '%s' (%s).",
+                    self._model_name,
+                    exc.__class__.__name__,
+                )
+                raise LLMProviderUnavailableError(
+                    "Local Ollama service is unavailable."
+                ) from exc
 
-        return self._parse_response(response)
+            parsed = self._parse_response(response)
+            elapsed_s = perf_counter() - start
+            get_metrics().record_llm_request(
+                provider=self.provider_name,
+                model=self._model_name,
+                status="ok",
+                duration_seconds=elapsed_s,
+                prompt_tokens=parsed.usage.prompt_tokens,
+                completion_tokens=parsed.usage.completion_tokens,
+            )
+            llm_span.set_attribute("llm.duration_ms", round(elapsed_s * 1000.0, 2))
+            llm_span.set_attribute("llm.outcome", "ok")
+            usage_reported = (
+                parsed.usage.prompt_tokens is not None
+                and parsed.usage.completion_tokens is not None
+            )
+            llm_span.set_attribute("llm.usage_reported", usage_reported)
+            if parsed.usage.prompt_tokens is not None:
+                llm_span.set_attribute("llm.prompt_tokens", parsed.usage.prompt_tokens)
+            if parsed.usage.completion_tokens is not None:
+                llm_span.set_attribute(
+                    "llm.completion_tokens", parsed.usage.completion_tokens
+                )
+            if parsed.usage.total_tokens is not None:
+                llm_span.set_attribute("llm.total_tokens", parsed.usage.total_tokens)
+            return parsed
 
     async def generate_structured(
         self,
@@ -332,11 +400,52 @@ class OllamaLLMProvider:
             self._structured_max_retries if max_retries is None else max_retries
         )
         effective_config = config or self._default_config
-        return await generate_structured_with_retries(
-            self.generate,
-            messages,
-            schema,
-            config=effective_config,
-            max_retries=retries,
-            use_native_json_schema=True,
-        )
+        start = perf_counter()
+        with start_span(
+            "llm.generate",
+            attributes={
+                "llm.provider": self.provider_name,
+                "llm.model": self._model_name,
+                "llm.mode": "structured",
+            },
+        ) as struct_span:
+            try:
+                result = await generate_structured_with_retries(
+                    self.generate,
+                    messages,
+                    schema,
+                    config=effective_config,
+                    max_retries=retries,
+                    use_native_json_schema=True,
+                )
+            except Exception as exc:
+                struct_span.set_attribute(
+                    "llm.duration_ms", round((perf_counter() - start) * 1000.0, 2)
+                )
+                struct_span.set_attribute("llm.outcome", "error")
+                mark_span_error(
+                    struct_span,
+                    code=getattr(exc, "error_code", "invalid_structured_output"),
+                    message=str(exc),
+                    error_type=exc.__class__.__name__,
+                )
+                raise
+            struct_span.set_attribute(
+                "llm.duration_ms", round((perf_counter() - start) * 1000.0, 2)
+            )
+            struct_span.set_attribute("llm.outcome", "ok")
+            struct_span.set_attribute("llm.attempts", result.attempts)
+            usage_reported = (
+                result.usage.prompt_tokens is not None
+                and result.usage.completion_tokens is not None
+            )
+            struct_span.set_attribute("llm.usage_reported", usage_reported)
+            if result.usage.prompt_tokens is not None:
+                struct_span.set_attribute("llm.prompt_tokens", result.usage.prompt_tokens)
+            if result.usage.completion_tokens is not None:
+                struct_span.set_attribute(
+                    "llm.completion_tokens", result.usage.completion_tokens
+                )
+            if result.usage.total_tokens is not None:
+                struct_span.set_attribute("llm.total_tokens", result.usage.total_tokens)
+            return result

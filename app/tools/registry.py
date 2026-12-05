@@ -3,10 +3,12 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from time import perf_counter
 from typing import Any
 
 from pydantic import BaseModel, ValidationError as PydanticValidationError
 
+from app.observability import get_metrics, log_event, mark_span_error, start_span
 from app.tools.context import TrustedCustomerContext
 from app.tools.schemas import (
     ToolError,
@@ -184,19 +186,103 @@ class ToolRegistry:
                     ),
                 )
 
-        try:
-            return definition.handler(parsed_input)
-        except Exception as exc:
-            logger.error(
-                "Unhandled error in tool '%s' (%s).",
-                name,
-                exc.__class__.__name__,
-            )
-            return ToolResult(
-                tool_name=name,
-                status=ToolStatus.INTERNAL_ERROR,
-                error=ToolError(
+        start = perf_counter()
+        with start_span(
+            "tool.invoke",
+            attributes={
+                "tool.name": name,
+                "tool.read_only": definition.read_only,
+            },
+        ) as tool_span:
+            try:
+                result = definition.handler(parsed_input)
+            except Exception as exc:
+                elapsed_s = perf_counter() - start
+                duration_ms = round(elapsed_s * 1000.0, 2)
+                get_metrics().record_tool_call(
+                    tool=name,
+                    status=ToolStatus.INTERNAL_ERROR.value,
+                    duration_seconds=elapsed_s,
+                    error_category="internal_error",
+                )
+                tool_span.set_attribute("tool.status", ToolStatus.INTERNAL_ERROR.value)
+                tool_span.set_attribute("tool.duration_ms", duration_ms)
+                mark_span_error(
+                    tool_span,
                     code="internal_error",
-                    message="An internal service error occurred while executing the tool.",
+                    message="Unhandled tool handler exception.",
+                    error_type=exc.__class__.__name__,
+                )
+                logger.error(
+                    "Unhandled error in tool '%s' (%s).",
+                    name,
+                    exc.__class__.__name__,
+                )
+                log_event(
+                    logger,
+                    logging.ERROR,
+                    "tool.failed",
+                    f"Tool '{name}' raised an unhandled exception.",
+                    attributes={
+                        "tool_name": name,
+                        "status": ToolStatus.INTERNAL_ERROR.value,
+                        "error_code": "internal_error",
+                        "duration_ms": duration_ms,
+                    },
+                    exc_info=exc,
+                )
+                return ToolResult(
+                    tool_name=name,
+                    status=ToolStatus.INTERNAL_ERROR,
+                    error=ToolError(
+                        code="internal_error",
+                        message="An internal service error occurred while executing the tool.",
+                    ),
+                )
+
+            elapsed_s = perf_counter() - start
+            duration_ms = round(elapsed_s * 1000.0, 2)
+            get_metrics().record_tool_call(
+                tool=name,
+                status=result.status.value,
+                duration_seconds=elapsed_s,
+                error_category=(
+                    result.error.code
+                    if result.status != ToolStatus.SUCCESS and result.error is not None
+                    else None
                 ),
             )
+            tool_span.set_attribute("tool.status", result.status.value)
+            tool_span.set_attribute("tool.duration_ms", duration_ms)
+            if result.status == ToolStatus.SUCCESS:
+                log_event(
+                    logger,
+                    logging.INFO,
+                    "tool.invoked",
+                    f"Tool '{name}' succeeded.",
+                    attributes={
+                        "tool_name": name,
+                        "status": result.status.value,
+                        "duration_ms": duration_ms,
+                    },
+                )
+            else:
+                err_code = result.error.code if result.error else "tool_error"
+                mark_span_error(
+                    tool_span,
+                    code=err_code,
+                    message=f"Tool '{name}' returned '{result.status.value}'.",
+                )
+                log_event(
+                    logger,
+                    logging.WARNING,
+                    "tool.failed",
+                    f"Tool '{name}' returned non-success status.",
+                    attributes={
+                        "tool_name": name,
+                        "status": result.status.value,
+                        "error_code": result.error.code if result.error else None,
+                        "duration_ms": duration_ms,
+                    },
+                )
+            return result

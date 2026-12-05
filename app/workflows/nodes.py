@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
+from time import perf_counter
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
+
+from app.observability import get_metrics, log_event, mark_span_error, start_span
 
 from app.agents.investigation_agent import InvestigationAgent
 from app.agents.policy_agent import PolicyAgent
@@ -140,10 +144,52 @@ class SupportWorkflowNodes:
                 "updated_at": _now_iso(),
             }
 
-        result = await self._investigation_agent.run(
-            InvestigationAgentRequest(customer_request=state["customer_request"]),
-            context=context,
-        )
+        _node_logger = logging.getLogger(__name__)
+        with start_span(
+            "investigation_node", attributes={"node.attempt": attempts}
+        ) as span:
+            log_event(
+                _node_logger,
+                logging.INFO,
+                "agent.started",
+                "Starting InvestigationAgent.",
+                attributes={"agent": "investigation", "attempt": attempts},
+            )
+            if attempts > 1:
+                get_metrics().record_workflow_retry("investigation")
+            t0 = perf_counter()
+            result = await self._investigation_agent.run(
+                InvestigationAgentRequest(customer_request=state["customer_request"]),
+                context=context,
+            )
+            inv_dur = perf_counter() - t0
+            get_metrics().record_agent_execution(
+                agent="investigation",
+                status=result.status.value,
+                duration_seconds=inv_dur,
+                error_category=(
+                    result.error.code.value
+                    if result.status != AgentStatus.COMPLETED and result.error is not None
+                    else None
+                ),
+            )
+            span.set_attribute("agent.status", result.status.value)
+            if result.status != AgentStatus.COMPLETED and result.error is not None:
+                mark_span_error(
+                    span, code=result.error.code.value, message=result.error.message
+                )
+            log_event(
+                _node_logger,
+                logging.INFO,
+                "agent.completed",
+                "Completed InvestigationAgent.",
+                attributes={
+                    "agent": "investigation",
+                    "status": result.status.value,
+                    "attempt": attempts,
+                    "duration_ms": round((perf_counter() - t0) * 1000.0, 2),
+                },
+            )
         # Never allow agent output to alter server-controlled customer_id
         safe_result = result.model_copy(update={"customer_id": context.customer_id})
 
@@ -210,13 +256,51 @@ class SupportWorkflowNodes:
         requested_cats = [
             PolicyCategory(c) for c in state.get("requested_policy_categories", [])
         ]
-        pol_result = await self._policy_agent.run(
-            PolicyAgentRequest(
-                customer_request=state["customer_request"],
-                investigation_result=inv_result,
-                requested_categories=requested_cats,
+        _node_logger = logging.getLogger(__name__)
+        with start_span("policy_node", attributes={"node.attempt": attempts}) as span:
+            log_event(
+                _node_logger,
+                logging.INFO,
+                "agent.started",
+                "Starting PolicyAgent.",
+                attributes={"agent": "policy", "attempt": attempts},
             )
-        )
+            if attempts > 1:
+                get_metrics().record_workflow_retry("policy")
+            t0 = perf_counter()
+            pol_result = await self._policy_agent.run(
+                PolicyAgentRequest(
+                    customer_request=state["customer_request"],
+                    investigation_result=inv_result,
+                    requested_categories=requested_cats,
+                )
+            )
+            pol_dur = perf_counter() - t0
+            get_metrics().record_agent_execution(
+                agent="policy",
+                status=pol_result.status.value,
+                duration_seconds=pol_dur,
+                error_category=pol_result.error.code.value if pol_result.error is not None else None,
+            )
+            span.set_attribute("agent.status", pol_result.status.value)
+            span.set_attribute("policy.citation_count", len(pol_result.supporting_citations))
+            if pol_result.error is not None:
+                mark_span_error(
+                    span, code=pol_result.error.code.value, message=pol_result.error.message
+                )
+            log_event(
+                _node_logger,
+                logging.INFO,
+                "agent.completed",
+                "Completed PolicyAgent.",
+                attributes={
+                    "agent": "policy",
+                    "status": pol_result.status.value,
+                    "attempt": attempts,
+                    "citation_count": len(pol_result.supporting_citations),
+                    "duration_ms": round((perf_counter() - t0) * 1000.0, 2),
+                },
+            )
 
         if pol_result.error is not None:
             retryable = pol_result.error.code in _RETRYABLE_POLICY_ERRORS
@@ -286,16 +370,55 @@ class SupportWorkflowNodes:
             for item in state.get("selected_refund_items", [])
         ]
 
-        res_result = await self._resolution_agent.run(
-            ResolutionAgentRequest(
-                customer_request=state["customer_request"],
-                investigation_result=inv_result,
-                policy_result=pol_result,
-                order_id=state.get("order_id"),
-                selected_refund_items=selected_items,
-            ),
-            context=context,
-        )
+        _node_logger = logging.getLogger(__name__)
+        with start_span("resolution_node", attributes={"node.attempt": attempts}) as span:
+            log_event(
+                _node_logger,
+                logging.INFO,
+                "agent.started",
+                "Starting ResolutionAgent.",
+                attributes={"agent": "resolution", "attempt": attempts},
+            )
+            t0 = perf_counter()
+            res_result = await self._resolution_agent.run(
+                ResolutionAgentRequest(
+                    customer_request=state["customer_request"],
+                    investigation_result=inv_result,
+                    policy_result=pol_result,
+                    order_id=state.get("order_id"),
+                    selected_refund_items=selected_items,
+                ),
+                context=context,
+            )
+            res_dur = perf_counter() - t0
+            get_metrics().record_agent_execution(
+                agent="resolution",
+                status=res_result.status.value,
+                duration_seconds=res_dur,
+                error_category=res_result.error.code.value if res_result.error is not None else None,
+            )
+            span.set_attribute("agent.status", res_result.status.value)
+            if res_result.error is not None:
+                mark_span_error(
+                    span, code=res_result.error.code.value, message=res_result.error.message
+                )
+            log_event(
+                _node_logger,
+                logging.INFO,
+                "agent.completed",
+                "Completed ResolutionAgent.",
+                attributes={
+                    "agent": "resolution",
+                    "status": res_result.status.value,
+                    "attempt": attempts,
+                    "resolution_type": (
+                        res_result.proposal.resolution_type.value
+                        if res_result.proposal is not None
+                        else None
+                    ),
+                    "duration_ms": round((perf_counter() - t0) * 1000.0, 2),
+                },
+            )
         safe_result = res_result.model_copy(update={"customer_id": context.customer_id})
 
         if safe_result.error is not None:
@@ -454,11 +577,27 @@ class SupportWorkflowNodes:
                     "reason_codes": [c.value for c in risk.reason_codes],
                 },
             )
+        next_stage = WorkflowStage.RISK_ASSESSMENT.value
+        next_status = WorkflowStatus.RUNNING.value
+        if not risk.human_approval_required and not risk.automatic_execution_allowed:
+            next_stage = WorkflowStage.COMPLETED.value
+            if (
+                res_result.status == ResolutionStatus.NEEDS_INFORMATION
+                or (
+                    res_result.proposal is not None
+                    and res_result.proposal.resolution_type
+                    == ResolutionType.REQUEST_INFORMATION
+                )
+            ):
+                next_status = WorkflowStatus.NEEDS_INFORMATION.value
+            else:
+                next_status = WorkflowStatus.COMPLETED.value
+
         return {
             "risk_assessment": risk.model_dump(mode="json"),
             "proposal_fingerprint": fingerprint,
-            "current_stage": WorkflowStage.RISK_ASSESSMENT.value,
-            "workflow_status": WorkflowStatus.RUNNING.value,
+            "current_stage": next_stage,
+            "workflow_status": next_status,
             "node_sequence": seq,
             "updated_at": _now_iso(),
         }
@@ -492,12 +631,27 @@ class SupportWorkflowNodes:
                 "updated_at": _now_iso(),
             }
 
-        record = self._approval_service.submit_for_approval(
-            workflow_id=state["thread_id"],
-            customer_id=context.customer_id,
-            proposal=res_result.proposal,
-            risk_assessment=risk,
-            requester_id=f"customer:{context.customer_id}",
+        with start_span(
+            "approval_request_node",
+            attributes={"risk.level": risk.risk_level.value},
+        ):
+            record = self._approval_service.submit_for_approval(
+                workflow_id=state["thread_id"],
+                customer_id=context.customer_id,
+                proposal=res_result.proposal,
+                risk_assessment=risk,
+                requester_id=f"customer:{context.customer_id}",
+            )
+        log_event(
+            logging.getLogger(__name__),
+            logging.INFO,
+            "approval.requested",
+            "Submitted human approval request.",
+            attributes={
+                "approval_id": record.approval_id,
+                "risk_level": risk.risk_level.value,
+                "resolution_type": res_result.proposal.resolution_type.value,
+            },
         )
         return {
             "approval_id": record.approval_id,
@@ -552,21 +706,28 @@ class SupportWorkflowNodes:
 
         # LOW-risk automatic execution path issues a server-side authorization here
         if auth is None and risk.automatic_execution_allowed and not risk.human_approval_required:
-            fp = state.get("proposal_fingerprint") or compute_proposal_fingerprint(
-                res_result.proposal,
-                customer_id=context.customer_id,
-                workflow_id=state["thread_id"],
-            )
-            auth = issue_execution_authorization(
-                customer_id=context.customer_id,
-                workflow_id=state["thread_id"],
-                proposal_fingerprint=fp,
-                action_type=res_result.proposal.resolution_type,
-                amount_minor=res_result.proposal.estimated_refund_minor,
-                currency=res_result.proposal.currency,
-                risk_assessment=risk,
-                approval_id=None,
-            )
+            with start_span(
+                "execution.authorize",
+                attributes={
+                    "execution.action_type": res_result.proposal.resolution_type.value,
+                    "risk.level": risk.risk_level.value,
+                },
+            ):
+                fp = state.get("proposal_fingerprint") or compute_proposal_fingerprint(
+                    res_result.proposal,
+                    customer_id=context.customer_id,
+                    workflow_id=state["thread_id"],
+                )
+                auth = issue_execution_authorization(
+                    customer_id=context.customer_id,
+                    workflow_id=state["thread_id"],
+                    proposal_fingerprint=fp,
+                    action_type=res_result.proposal.resolution_type,
+                    amount_minor=res_result.proposal.estimated_refund_minor,
+                    currency=res_result.proposal.currency,
+                    risk_assessment=risk,
+                    approval_id=None,
+                )
 
         if auth is None:
             errors.append(
@@ -601,50 +762,99 @@ class SupportWorkflowNodes:
                 "updated_at": _now_iso(),
             }
 
-        try:
-            if res_result.proposal.resolution_type == ResolutionType.REFUND:
-                selected_items = [
-                    RefundItemRequest.model_validate(i)
-                    for i in state.get("selected_refund_items", [])
-                ]
-                exec_res = self._execution_service.execute_refund(
-                    authorization=auth,
-                    customer_id=context.customer_id,
-                    workflow_id=state["thread_id"],
-                    order_id=order_id,
-                    proposal=res_result.proposal,
-                    selected_items=selected_items,
-                )
-            else:
+        _exec_logger = logging.getLogger(__name__)
+        with start_span(
+            "execution_node",
+            attributes={"execution.action_type": res_result.proposal.resolution_type.value},
+        ) as exec_span:
+            log_event(
+                _exec_logger,
+                logging.INFO,
+                "execution.started",
+                "Executing authorized workflow action.",
+                attributes={
+                    "action_type": res_result.proposal.resolution_type.value,
+                    "amount_minor": res_result.proposal.estimated_refund_minor,
+                    "currency": res_result.proposal.currency,
+                },
+            )
+            try:
+                if res_result.proposal.resolution_type == ResolutionType.REFUND:
+                    selected_items = [
+                        RefundItemRequest.model_validate(i)
+                        for i in state.get("selected_refund_items", [])
+                    ]
+                    exec_res = self._execution_service.execute_refund(
+                        authorization=auth,
+                        customer_id=context.customer_id,
+                        workflow_id=state["thread_id"],
+                        order_id=order_id,
+                        proposal=res_result.proposal,
+                        selected_items=selected_items,
+                    )
+                else:
+                    errors.append(
+                        WorkflowErrorRecord(
+                            stage=WorkflowStage.EXECUTION,
+                            code="unsupported_execution_action",
+                            message=f"Automated graph execution does not support {res_result.proposal.resolution_type.value}.",
+                        ).model_dump(mode="json")
+                    )
+                    mark_span_error(
+                        exec_span,
+                        code="unsupported_execution_action",
+                        message="Unsupported automated execution action.",
+                    )
+                    return {
+                        "current_stage": WorkflowStage.ESCALATION.value,
+                        "workflow_status": WorkflowStatus.ESCALATED.value,
+                        "node_sequence": seq,
+                        "errors": errors,
+                        "updated_at": _now_iso(),
+                    }
+            except (BusinessRuleViolationError, OwnershipError) as exc:
                 errors.append(
                     WorkflowErrorRecord(
                         stage=WorkflowStage.EXECUTION,
-                        code="unsupported_execution_action",
-                        message=f"Automated graph execution does not support {res_result.proposal.resolution_type.value}.",
+                        code=exc.error_code,
+                        message=exc.message,
                     ).model_dump(mode="json")
                 )
+                mark_span_error(
+                    exec_span,
+                    code=exc.error_code,
+                    message=exc.message,
+                    error_type=exc.__class__.__name__,
+                )
                 return {
-                    "current_stage": WorkflowStage.ESCALATION.value,
-                    "workflow_status": WorkflowStatus.ESCALATED.value,
+                    "current_stage": WorkflowStage.FAILED.value,
+                    "workflow_status": WorkflowStatus.FAILED.value,
                     "node_sequence": seq,
                     "errors": errors,
                     "updated_at": _now_iso(),
                 }
-        except (BusinessRuleViolationError, OwnershipError) as exc:
-            errors.append(
-                WorkflowErrorRecord(
-                    stage=WorkflowStage.EXECUTION,
-                    code=exc.error_code,
-                    message=exc.message,
-                ).model_dump(mode="json")
+            exec_span.set_attribute("execution.executed", exec_res.executed)
+            exec_span.set_attribute(
+                "verification.status", exec_res.verification_status.value
             )
-            return {
-                "current_stage": WorkflowStage.FAILED.value,
-                "workflow_status": WorkflowStatus.FAILED.value,
-                "node_sequence": seq,
-                "errors": errors,
-                "updated_at": _now_iso(),
-            }
+            if exec_res.verification_status == VerificationOutcomeStatus.UNKNOWN:
+                mark_span_error(
+                    exec_span,
+                    code="execution_uncertain",
+                    message="Execution outcome is uncertain pending verification.",
+                )
+
+        if exec_res.verification_status == VerificationOutcomeStatus.UNKNOWN:
+            log_event(
+                _exec_logger,
+                logging.WARNING,
+                "execution.uncertain",
+                "Execution outcome is uncertain pending provider verification.",
+                attributes={
+                    "action_type": exec_res.action_type.value,
+                    "verification_status": exec_res.verification_status.value,
+                },
+            )
 
         return {
             "execution_result": exec_res.model_dump(mode="json"),
@@ -666,25 +876,52 @@ class SupportWorkflowNodes:
         seq = [*state.get("node_sequence", []), "verification_node"]
         exec_res = SafeExecutionResult.model_validate(state["execution_result"])
 
-        if (
-            self._verification_service is not None
-            and exec_res.provider_reference
-            and exec_res.action_type == ResolutionType.REFUND
-        ):
-            verification = self._verification_service.verify_payment_refund(
-                exec_res.provider_reference
-            )
-        else:
-            verification = OutcomeVerificationResult(
-                status=exec_res.verification_status,
-                provider_reference=exec_res.provider_reference,
-                amount_minor=exec_res.amount_minor,
-                currency=exec_res.currency,
-                confirmed=(exec_res.verification_status == VerificationOutcomeStatus.SUCCEEDED),
-                message=exec_res.message,
-                verified_at=datetime.now(UTC),
-            )
+        with start_span(
+            "verification_node",
+            attributes={"execution.action_type": exec_res.action_type.value},
+        ) as ver_span:
+            if (
+                self._verification_service is not None
+                and exec_res.provider_reference
+                and exec_res.action_type == ResolutionType.REFUND
+            ):
+                verification = self._verification_service.verify_payment_refund(
+                    exec_res.provider_reference
+                )
+            else:
+                verification = OutcomeVerificationResult(
+                    status=exec_res.verification_status,
+                    provider_reference=exec_res.provider_reference,
+                    amount_minor=exec_res.amount_minor,
+                    currency=exec_res.currency,
+                    confirmed=(exec_res.verification_status == VerificationOutcomeStatus.SUCCEEDED),
+                    message=exec_res.message,
+                    verified_at=datetime.now(UTC),
+                )
+            ver_span.set_attribute("verification.status", verification.status.value)
+            ver_span.set_attribute("verification.confirmed", verification.confirmed)
+            if verification.status in (
+                VerificationOutcomeStatus.FAILED,
+                VerificationOutcomeStatus.UNKNOWN,
+            ):
+                mark_span_error(
+                    ver_span,
+                    code=verification.status.value,
+                    message=f"Verification ended with status '{verification.status.value}'.",
+                )
 
+        log_event(
+            logging.getLogger(__name__),
+            logging.INFO
+            if verification.status == VerificationOutcomeStatus.SUCCEEDED
+            else logging.WARNING,
+            "execution.verified",
+            "Completed execution outcome verification.",
+            attributes={
+                "verification_status": verification.status.value,
+                "confirmed": verification.confirmed,
+            },
+        )
         if self._audit_service is not None:
             self._audit_service.record_event(
                 workflow_id=state["thread_id"],

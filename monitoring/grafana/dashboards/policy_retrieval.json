@@ -1,0 +1,40 @@
+{
+  "title": "ResolveAI - Policy Retrieval",
+  "uid": "resolveai-policy-retrieval",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Policy Retrieval p95 Latency (s)",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "targets": [{"expr": "histogram_quantile(0.95, sum by (le) (rate(resolveai_policy_retrieval_duration_seconds_bucket[5m])))", "legendFormat": "p95", "refId": "A"}]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "No-Evidence Rate",
+      "gridPos": {"x": 12, "y": 0, "w": 6, "h": 4},
+      "targets": [{"expr": "sum(rate(resolveai_policy_retrieval_total{status=\"no_relevant_evidence\"}[5m])) / clamp_min(sum(rate(resolveai_policy_retrieval_total[5m])), 1e-9)", "refId": "A"}]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Retrieval Unavailable Rate",
+      "gridPos": {"x": 18, "y": 0, "w": 6, "h": 4},
+      "targets": [{"expr": "sum(rate(resolveai_policy_retrieval_total{status=\"retrieval_unavailable\"}[5m])) / clamp_min(sum(rate(resolveai_policy_retrieval_total[5m])), 1e-9)", "refId": "A"}]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Evidence Chunks Returned (p50 / p95)",
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "histogram_quantile(0.50, sum by (le) (rate(resolveai_policy_evidence_count_bucket[5m])))", "legendFormat": "p50", "refId": "A"},
+        {"expr": "histogram_quantile(0.95, sum by (le) (rate(resolveai_policy_evidence_count_bucket[5m])))", "legendFormat": "p95", "refId": "B"}
+      ]
+    }
+  ]
+}

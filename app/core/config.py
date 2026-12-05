@@ -10,6 +10,13 @@ class Settings(BaseSettings):
     APP_NAME: str = "ResolveAI"
     APP_ENV: str = "development"
     DEBUG: bool = True
+    LOG_LEVEL: str = "INFO"
+    LOG_FORMAT: str = "json"
+    TRACING_ENABLED: bool = False
+    TRACING_SERVICE_NAME: str = "resolveai"
+    OTEL_EXPORTER_OTLP_ENDPOINT: str | None = None
+    OTEL_EXPORTER_OTLP_PROTOCOL: str = "http/protobuf"
+    METRICS_ENABLED: bool = True
     RETURN_WINDOW_DAYS: int = 30
     POLICY_CHUNK_MAX_TOKENS: int = 180
     POLICY_CHUNK_OVERLAP_TOKENS: int = 30

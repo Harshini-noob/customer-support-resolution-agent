@@ -1,0 +1,48 @@
+{
+  "title": "ResolveAI - Workflow Health",
+  "uid": "resolveai-workflow-health",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Workflow Success Rate",
+      "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+      "targets": [{"expr": "sum(rate(resolveai_workflows_total{status=\"completed\"}[5m])) / clamp_min(sum(rate(resolveai_workflows_total[5m])), 1e-9)", "refId": "A"}]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Pending Verification Workflows",
+      "gridPos": {"x": 6, "y": 0, "w": 6, "h": 4},
+      "targets": [{"expr": "resolveai_pending_verification_workflows", "refId": "A"}]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Escalation Rate",
+      "gridPos": {"x": 12, "y": 0, "w": 6, "h": 4},
+      "targets": [{"expr": "sum(rate(resolveai_workflow_escalations_total[5m])) / clamp_min(sum(rate(resolveai_workflows_total[5m])), 1e-9)", "refId": "A"}]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Workflow Throughput by Status",
+      "gridPos": {"x": 0, "y": 4, "w": 12, "h": 8},
+      "targets": [{"expr": "sum by (status) (rate(resolveai_workflows_total[5m]))", "legendFormat": "{{status}}", "refId": "A"}]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Workflow Duration (p50 / p95 / p99)",
+      "gridPos": {"x": 12, "y": 4, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "histogram_quantile(0.50, sum by (le) (rate(resolveai_workflow_duration_seconds_bucket[5m])))", "legendFormat": "p50", "refId": "A"},
+        {"expr": "histogram_quantile(0.95, sum by (le) (rate(resolveai_workflow_duration_seconds_bucket[5m])))", "legendFormat": "p95", "refId": "B"},
+        {"expr": "histogram_quantile(0.99, sum by (le) (rate(resolveai_workflow_duration_seconds_bucket[5m])))", "legendFormat": "p99", "refId": "C"}
+      ]
+    }
+  ]
+}

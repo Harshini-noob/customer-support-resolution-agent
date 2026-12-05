@@ -1,0 +1,37 @@
+{
+  "title": "ResolveAI - Agent and LLM Performance",
+  "uid": "resolveai-agent-llm",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Per-Agent p95 Latency (s)",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "targets": [{"expr": "histogram_quantile(0.95, sum by (le, agent) (rate(resolveai_agent_duration_seconds_bucket[5m])))", "legendFormat": "{{agent}}", "refId": "A"}]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "LLM Request p95 Latency by Provider/Model (s)",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "targets": [{"expr": "histogram_quantile(0.95, sum by (le, provider, model) (rate(resolveai_llm_request_duration_seconds_bucket[5m])))", "legendFormat": "{{provider}}/{{model}}", "refId": "A"}]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "LLM Error Rate by Provider/Model",
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8},
+      "targets": [{"expr": "sum by (provider, model) (rate(resolveai_llm_errors_total[5m])) / clamp_min(sum by (provider, model) (rate(resolveai_llm_requests_total[5m])), 1e-9)", "legendFormat": "{{provider}}/{{model}}", "refId": "A"}]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "LLM Token Consumption (tokens/sec)",
+      "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8},
+      "targets": [{"expr": "sum by (provider, model, token_type) (rate(resolveai_llm_tokens_total[5m]))", "legendFormat": "{{provider}}/{{model}} ({{token_type}})", "refId": "A"}]
+    }
+  ]
+}

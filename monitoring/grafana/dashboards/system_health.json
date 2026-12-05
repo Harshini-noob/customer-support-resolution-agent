@@ -1,0 +1,41 @@
+{
+  "title": "ResolveAI - System Health",
+  "uid": "resolveai-system-health",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "API Request Rate by Path & Status",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "targets": [{"expr": "sum by (path, status_code) (rate(resolveai_http_requests_total[5m]))", "legendFormat": "{{path}} ({{status_code}})", "refId": "A"}]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "API p95 Latency (s)",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "targets": [{"expr": "histogram_quantile(0.95, sum by (le, path) (rate(resolveai_http_request_duration_seconds_bucket[5m])))", "legendFormat": "{{path}}", "refId": "A"}]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Application Errors (Agent / LLM / Tool)",
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "sum(rate(resolveai_agent_errors_total[5m]))", "legendFormat": "agent_errors", "refId": "A"},
+        {"expr": "sum(rate(resolveai_llm_errors_total[5m]))", "legendFormat": "llm_errors", "refId": "B"},
+        {"expr": "sum(rate(resolveai_tool_errors_total[5m]))", "legendFormat": "tool_errors", "refId": "C"}
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Prometheus Scrape Up",
+      "gridPos": {"x": 12, "y": 8, "w": 12, "h": 4},
+      "targets": [{"expr": "up{job=\"resolveai-api\"}", "refId": "A"}]
+    }
+  ]
+}

@@ -10,6 +10,7 @@ from app.integrations.exceptions import (
 )
 from app.integrations.gateway import PaymentIntegrationGateway, ShippingIntegrationGateway
 from app.integrations.schemas import ShipmentStatus
+from app.observability import get_metrics, mark_span_error, start_span
 from app.schemas.risk_approval import (
     OutcomeVerificationResult,
     VerificationOutcomeStatus,
@@ -42,47 +43,79 @@ class OutcomeVerificationService:
                 verified_at=now,
             )
 
-        try:
-            res = self._payment_gateway.get_refund_status(provider_refund_reference)
-        except (ProviderUnavailableError, IntegrationTimeoutError):
+        with start_span("payment.verify") as ver_span:
+            try:
+                res = self._payment_gateway.get_refund_status(provider_refund_reference)
+            except (ProviderUnavailableError, IntegrationTimeoutError):
+                get_metrics().record_payment_verification(VerificationOutcomeStatus.UNKNOWN.value)
+                ver_span.set_attribute(
+                    "verification.status", VerificationOutcomeStatus.UNKNOWN.value
+                )
+                mark_span_error(
+                    ver_span,
+                    code="verification_unavailable",
+                    message="Payment provider unavailable or timed out.",
+                )
+                return OutcomeVerificationResult(
+                    status=VerificationOutcomeStatus.UNKNOWN,
+                    provider_reference=provider_refund_reference,
+                    confirmed=False,
+                    message="Payment provider unavailable or timed out; outcome is unknown.",
+                    verified_at=now,
+                )
+            except OperationNotFoundError:
+                get_metrics().record_payment_verification(VerificationOutcomeStatus.UNKNOWN.value)
+                ver_span.set_attribute(
+                    "verification.status", VerificationOutcomeStatus.UNKNOWN.value
+                )
+                mark_span_error(
+                    ver_span,
+                    code="operation_not_found",
+                    message="Refund reference not found at provider.",
+                )
+                return OutcomeVerificationResult(
+                    status=VerificationOutcomeStatus.UNKNOWN,
+                    provider_reference=provider_refund_reference,
+                    confirmed=False,
+                    message="Refund reference not found at provider; outcome requires reconciliation.",
+                    verified_at=now,
+                )
+
+            if res.outcome == ExecutionOutcome.SUCCESS:
+                status = VerificationOutcomeStatus.SUCCEEDED
+                confirmed = True
+            elif res.outcome == ExecutionOutcome.PENDING:
+                status = VerificationOutcomeStatus.PENDING
+                confirmed = False
+            elif res.outcome == ExecutionOutcome.REJECTED:
+                status = VerificationOutcomeStatus.FAILED
+                confirmed = True
+            else:
+                status = VerificationOutcomeStatus.UNKNOWN
+                confirmed = False
+
+            ver_span.set_attribute("verification.status", status.value)
+            ver_span.set_attribute("verification.confirmed", confirmed)
+            get_metrics().record_payment_verification(status.value)
+            if status in (
+                VerificationOutcomeStatus.FAILED,
+                VerificationOutcomeStatus.UNKNOWN,
+            ):
+                mark_span_error(
+                    ver_span,
+                    code=status.value,
+                    message=f"Provider refund status is '{res.status.value}'.",
+                )
+
             return OutcomeVerificationResult(
-                status=VerificationOutcomeStatus.UNKNOWN,
-                provider_reference=provider_refund_reference,
-                confirmed=False,
-                message="Payment provider unavailable or timed out; outcome is unknown.",
+                status=status,
+                provider_reference=res.provider_refund_reference,
+                amount_minor=res.amount_minor,
+                currency=res.currency,
+                confirmed=confirmed,
+                message=f"Provider refund status is '{res.status.value}'.",
                 verified_at=now,
             )
-        except OperationNotFoundError:
-            return OutcomeVerificationResult(
-                status=VerificationOutcomeStatus.UNKNOWN,
-                provider_reference=provider_refund_reference,
-                confirmed=False,
-                message="Refund reference not found at provider; outcome requires reconciliation.",
-                verified_at=now,
-            )
-
-        if res.outcome == ExecutionOutcome.SUCCESS:
-            status = VerificationOutcomeStatus.SUCCEEDED
-            confirmed = True
-        elif res.outcome == ExecutionOutcome.PENDING:
-            status = VerificationOutcomeStatus.PENDING
-            confirmed = False
-        elif res.outcome == ExecutionOutcome.REJECTED:
-            status = VerificationOutcomeStatus.FAILED
-            confirmed = True
-        else:
-            status = VerificationOutcomeStatus.UNKNOWN
-            confirmed = False
-
-        return OutcomeVerificationResult(
-            status=status,
-            provider_reference=res.provider_refund_reference,
-            amount_minor=res.amount_minor,
-            currency=res.currency,
-            confirmed=confirmed,
-            message=f"Provider refund status is '{res.status.value}'.",
-            verified_at=now,
-        )
 
     def verify_shipment(
         self, tracking_reference: str

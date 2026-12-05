@@ -89,6 +89,9 @@ _ORDER_COUNTS_RE = re.compile(
     r"^Order #(?P<order_id>\S+) has (?P<items>\d+) item\(s\), (?P<payments>\d+) payment\(s\), "
     r"(?P<returns>\d+) return\(s\), and (?P<tickets>\d+) ticket\(s\)\.?$"
 )
+_ORDER_DELIVERED_AT_RE = re.compile(
+    r"^Order #(?P<order_id>\S+) delivered_at=(?P<delivered_at>\S+?)\.?$"
+)
 _CUSTOMER_INVESTIGATION_SUMMARY_RE = re.compile(
     r"^Customer investigation summary: recent_orders=(?P<recent_orders>\d+), "
     r"tickets=(?P<tickets>\d+) \(open=(?P<open_tickets>\d+)\)\.?$"
@@ -244,6 +247,17 @@ def _parse_single_fact(raw_fact: str) -> list[CanonicalFact] | None:
                 value=int(match.group("tickets")),
                 value_type="integer",
             ),
+        ]
+
+    if match := _ORDER_DELIVERED_AT_RE.match(text):
+        return [
+            CanonicalFact(
+                entity_type="order",
+                entity_id=match.group("order_id"),
+                attribute="delivered_at_present",
+                value=True,
+                value_type="boolean",
+            )
         ]
 
     if match := _CUSTOMER_INVESTIGATION_SUMMARY_RE.match(text):

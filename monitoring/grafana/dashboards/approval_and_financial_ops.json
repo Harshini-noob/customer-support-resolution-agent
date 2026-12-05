@@ -1,0 +1,37 @@
+{
+  "title": "ResolveAI - Approval and Financial Operations",
+  "uid": "resolveai-approval-financial",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Approval Requests by Status",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "targets": [{"expr": "sum by (status) (rate(resolveai_approval_requests_total[5m]))", "legendFormat": "{{status}}", "refId": "A"}]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Approval Wait Duration p95 (s)",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "targets": [{"expr": "histogram_quantile(0.95, sum by (le, decision) (rate(resolveai_approval_wait_duration_seconds_bucket[5m])))", "legendFormat": "{{decision}}", "refId": "A"}]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Payment Execution Outcomes",
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8},
+      "targets": [{"expr": "sum by (outcome) (rate(resolveai_payment_executions_total[5m]))", "legendFormat": "{{outcome}}", "refId": "A"}]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Verification Outcomes (Pending / Failed / Unknown)",
+      "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8},
+      "targets": [{"expr": "sum by (outcome) (rate(resolveai_payment_verifications_total[5m]))", "legendFormat": "{{outcome}}", "refId": "A"}]
+    }
+  ]
+}

@@ -42,6 +42,7 @@ class WorkflowStatus(StrEnum):
     FAILED = "failed"
     INTERRUPTED = "interrupted"
     AWAITING_APPROVAL = "awaiting_approval"
+    NEEDS_INFORMATION = "needs_information"
     REJECTED = "rejected"
     PENDING_VERIFICATION = "pending_verification"
 
@@ -149,6 +150,7 @@ class SupportWorkflowState(TypedDict, total=False):
     started_at: str
     updated_at: str
     completion_metadata: dict[str, Any]
+    origin_traceparent: str | None
     # T8 risk, approval, execution, verification fields (no secrets or auth tokens)
     risk_assessment: dict[str, Any] | None
     approval_id: str | None
@@ -186,3 +188,4 @@ class WorkflowExecutionResult(BaseModel):
     started_at: str
     updated_at: str
     completion_metadata: dict[str, Any] = Field(default_factory=dict)
+    origin_traceparent: str | None = None

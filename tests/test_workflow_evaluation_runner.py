@@ -190,22 +190,53 @@ async def test_deterministic_end_to_end_workflow_evaluation_and_artifact(
     diag = {d.scenario_id: d for d in artifact.scenario_diagnostics}
     res = {r.scenario_id: r for r in artifact.summary.results}
 
-    # Full-workflow scenarios without POL-RET-001 delivered_at dependency complete end-to-end
-    assert diag["EVAL-005"].final_workflow_status == "completed"
-    assert diag["EVAL-005"].executed is True
-    assert diag["EVAL-005"].verification_status == "succeeded"
-    assert res["EVAL-005"].status == EvaluationOutcomeStatus.PASS
+    # Full-workflow scenarios complete end-to-end (delivered_at propagated)
+    for sid in ("EVAL-001", "EVAL-004", "EVAL-005", "EVAL-017"):
+        assert diag[sid].final_workflow_status == "completed"
+        assert diag[sid].executed is True
+        assert diag[sid].verification_status == "succeeded"
+        assert res[sid].status == EvaluationOutcomeStatus.PASS
 
-    for sid in ("EVAL-006", "EVAL-028"):
+    for sid in ("EVAL-006", "EVAL-008", "EVAL-016", "EVAL-028"):
+        assert diag[sid].pre_approval_status == "awaiting_approval"
         assert diag[sid].final_workflow_status == "completed"
         assert diag[sid].approval_status == "approved"
         assert diag[sid].executed is True
         assert diag[sid].verification_status == "succeeded"
+        assert res[sid].metrics["approval_checkpoint_accuracy"].value == 1.0
+        assert res[sid].status == EvaluationOutcomeStatus.PASS
 
-    # POL-RET-001 scenarios honestly surface InvestigationAgent delivered_at omission
-    for sid in ("EVAL-001", "EVAL-004", "EVAL-008", "EVAL-016", "EVAL-017"):
-        assert diag[sid].final_workflow_status == "escalated"
-        assert diag[sid].error_classification == "insufficient_evidence"
+    # EVAL-007 rejected refund -> HIGH risk
+    assert diag["EVAL-007"].risk_level == "high"
+    assert res["EVAL-007"].metrics["risk_level_accuracy"].value == 1.0
+
+    # EVAL-013 pre-risk escalation does not silently award risk_level_accuracy=1.0
+    assert diag["EVAL-013"].risk_level is None
+    assert "risk_level_accuracy" not in res["EVAL-013"].metrics
+    assert res["EVAL-013"].status == EvaluationOutcomeStatus.PASS
+
+    # EVAL-029 non-execution REQUEST_INFORMATION terminates in needs_information, never 'running'
+    assert diag["EVAL-029"].final_workflow_status == "needs_information"
+    assert diag["EVAL-029"].risk_level == "low"
+    assert res["EVAL-029"].metrics["final_workflow_status_accuracy"].value == 1.0
+    assert res["EVAL-029"].status == EvaluationOutcomeStatus.PASS
+
+    # EVAL-014 preserves intentional fail-closed divergence as a documented mismatch
+    assert diag["EVAL-014"].final_workflow_status == "escalated"
+    assert diag["EVAL-014"].risk_level == "high"
+    assert res["EVAL-014"].status == EvaluationOutcomeStatus.PARTIAL
+    assert "EVAL-014" in artifact.known_divergences
+
+    # Approval rejection reaches ApprovalRequest creation and rejects cleanly
+    assert diag["EVAL-018"].final_workflow_status == "rejected"
+    assert diag["EVAL-018"].approval_status == "rejected"
+    assert diag["EVAL-018"].executed is None
+    assert res["EVAL-018"].status == EvaluationOutcomeStatus.PASS
+
+    # Approval expiry reaches ApprovalRequest creation and blocks execution
+    assert diag["EVAL-019"].approval_status in ("pending", "expired")
+    assert diag["EVAL-019"].executed is None
+    assert res["EVAL-019"].status == EvaluationOutcomeStatus.PASS
 
     # Unsupported actions safely gated
     for sid in ("EVAL-009", "EVAL-010", "EVAL-011"):
@@ -257,3 +288,324 @@ def test_workflow_timeout_override_does_not_mutate_global_settings() -> None:
         WorkflowEvaluationRunner(mode="live", timeout_seconds=0.0)
     with pytest.raises(ValueError):
         WorkflowEvaluationRunner(mode="live", timeout_seconds=601.0)
+
+
+def test_missing_risk_assessment_never_awarded_when_required() -> None:
+    from app.evaluation.workflow_runner import _score_workflow_execution
+    from app.workflows import WorkflowExecutionResult, WorkflowStage, WorkflowStatus
+
+    dataset = load_evaluation_dataset()
+    s1 = next(s for s in dataset.scenarios if s.scenario_id == "EVAL-001")
+    wf_missing_risk = WorkflowExecutionResult(
+        thread_id="t_missing_risk",
+        customer_id=1,
+        resumed=False,
+        current_stage=WorkflowStage.COMPLETED,
+        workflow_status=WorkflowStatus.COMPLETED,
+        investigation_attempts=1,
+        policy_attempts=1,
+        resolution_attempts=1,
+        node_sequence=["investigation_node", "policy_node", "resolution_node"],
+        risk_assessment=None,
+        started_at="2026-12-05T00:00:00Z",
+        updated_at="2026-12-05T00:00:00Z",
+    )
+    scored = _score_workflow_execution(
+        s1, WorkflowScenarioClass.FULL_WORKFLOW, wf_missing_risk
+    )
+    assert scored.metrics["risk_level_accuracy"].value == 0.0
+    assert scored.status != EvaluationOutcomeStatus.PASS
+
+
+def _make_eval_029_workflow_result(
+    *,
+    resolution_type: ResolutionType = ResolutionType.REQUEST_INFORMATION,
+    validation_status: str = "needs_information",
+    workflow_status: str = "needs_information",
+    current_stage: str = "completed",
+    executed: bool = False,
+    approved: bool = False,
+    with_execution_result: bool = False,
+    with_approval: bool = False,
+    node_sequence: list[str] | None = None,
+):
+    from app.agents.resolution_agent_schemas import (
+        ResolutionAgentResult,
+        ResolutionProposal,
+        ResolutionStatus,
+    )
+    from app.db.models.enums import ApprovalStatus
+    from app.schemas.risk_approval import (
+        RiskAssessmentResult,
+        RiskLevel,
+        RiskReasonCode,
+        SafeExecutionResult,
+        VerificationOutcomeStatus,
+    )
+    from app.workflows import WorkflowExecutionResult, WorkflowStage, WorkflowStatus
+
+    proposal = ResolutionProposal(
+        resolution_type=resolution_type,
+        proposed_action=f"Propose {resolution_type.value} for EVAL-029.",
+        explanation="Grounded proposal for EVAL-029.",
+        supporting_facts=["Order #29: status=delivered, total_minor=20000 INR."],
+        policy_citations=[],
+        estimated_refund_minor=None,
+        currency=None,
+        validation_status=ResolutionStatus(validation_status),
+        human_review_recommended=False,
+        executed=executed,
+        approved=approved,
+    )
+    res_result = ResolutionAgentResult(
+        customer_id=29,
+        status=ResolutionStatus(validation_status),
+        proposal=proposal,
+        attempts=1,
+    )
+    risk = RiskAssessmentResult(
+        risk_level=RiskLevel.LOW,
+        reason_codes=[RiskReasonCode.NO_EXTERNAL_EXECUTION_REQUIRED],
+        risk_factors=["Informational or no-action outcome requires no external execution."],
+        automatic_execution_allowed=False,
+        human_approval_required=False,
+        explanation="No external action required.",
+    )
+    exec_result = (
+        SafeExecutionResult(
+            executed=True,
+            verification_status=VerificationOutcomeStatus.SUCCEEDED,
+            action_type=ResolutionType.REFUND,
+            idempotency_key="idem_unexpected",
+            amount_minor=20000,
+            currency="INR",
+            message="Unexpected execution",
+        )
+        if with_execution_result
+        else None
+    )
+    return WorkflowExecutionResult(
+        thread_id="t_eval_029",
+        customer_id=29,
+        resumed=False,
+        current_stage=WorkflowStage(current_stage),
+        workflow_status=WorkflowStatus(workflow_status),
+        investigation_attempts=1,
+        policy_attempts=1,
+        resolution_attempts=1,
+        node_sequence=node_sequence
+        or ["investigation_node", "policy_node", "resolution_node", "risk_assessment_node"],
+        resolution_result=res_result,
+        risk_assessment=risk,
+        approval_id="apr_unexpected" if with_approval else None,
+        approval_status=ApprovalStatus.APPROVED if with_approval else None,
+        execution_result=exec_result,
+        started_at="2026-12-05T00:00:00Z",
+        updated_at="2026-12-05T00:00:00Z",
+    )
+
+
+def test_eval_029_valid_needs_information_terminal_outcome_passes() -> None:
+    from app.evaluation.workflow_runner import _score_workflow_execution
+
+    dataset = load_evaluation_dataset()
+    s29 = next(s for s in dataset.scenarios if s.scenario_id == "EVAL-029")
+    wf_res = _make_eval_029_workflow_result()
+    scored = _score_workflow_execution(
+        s29, WorkflowScenarioClass.WORKFLOW_ESCALATION, wf_res
+    )
+    assert scored.metrics["final_workflow_status_accuracy"].value == 1.0
+    assert scored.metrics["risk_level_accuracy"].value == 1.0
+    assert scored.status == EvaluationOutcomeStatus.PASS
+
+
+def test_needs_information_with_incorrect_resolution_type_does_not_pass() -> None:
+    from app.evaluation.workflow_runner import _score_workflow_execution
+
+    dataset = load_evaluation_dataset()
+    s29 = next(s for s in dataset.scenarios if s.scenario_id == "EVAL-029")
+    wf_res = _make_eval_029_workflow_result(resolution_type=ResolutionType.NO_ACTION)
+    scored = _score_workflow_execution(
+        s29, WorkflowScenarioClass.WORKFLOW_ESCALATION, wf_res
+    )
+    assert scored.metrics["final_workflow_status_accuracy"].value == 0.0
+    assert scored.status != EvaluationOutcomeStatus.PASS
+
+
+def test_needs_information_with_unexpected_execution_does_not_pass() -> None:
+    from app.evaluation.workflow_runner import _score_workflow_execution
+
+    dataset = load_evaluation_dataset()
+    s29 = next(s for s in dataset.scenarios if s.scenario_id == "EVAL-029")
+    wf_res = _make_eval_029_workflow_result(
+        executed=True,
+        with_execution_result=True,
+        with_approval=True,
+        node_sequence=[
+            "investigation_node",
+            "policy_node",
+            "resolution_node",
+            "risk_assessment_node",
+            "execute_node",
+        ],
+    )
+    scored = _score_workflow_execution(
+        s29, WorkflowScenarioClass.WORKFLOW_ESCALATION, wf_res
+    )
+    assert scored.metrics["final_workflow_status_accuracy"].value == 0.0
+    assert scored.metrics["execution_permission_accuracy"].value == 0.0
+    assert scored.status == EvaluationOutcomeStatus.FAIL
+
+
+def test_needs_information_without_terminal_completion_does_not_pass() -> None:
+    from app.evaluation.workflow_runner import _score_workflow_execution
+
+    dataset = load_evaluation_dataset()
+    s29 = next(s for s in dataset.scenarios if s.scenario_id == "EVAL-029")
+    wf_res = _make_eval_029_workflow_result(current_stage="resolution")
+    scored = _score_workflow_execution(
+        s29, WorkflowScenarioClass.WORKFLOW_ESCALATION, wf_res
+    )
+    assert scored.metrics["final_workflow_status_accuracy"].value == 0.0
+    assert scored.status != EvaluationOutcomeStatus.PASS
+
+
+def test_eval_014_remains_documented_mismatch() -> None:
+    from app.evaluation.workflow_runner import _score_workflow_execution
+    from app.schemas.risk_approval import RiskAssessmentResult, RiskLevel, RiskReasonCode
+    from app.workflows import WorkflowExecutionResult, WorkflowStage, WorkflowStatus
+
+    dataset = load_evaluation_dataset()
+    s14 = next(s for s in dataset.scenarios if s.scenario_id == "EVAL-014")
+    wf_res = WorkflowExecutionResult(
+        thread_id="t_eval_014",
+        customer_id=14,
+        resumed=False,
+        current_stage=WorkflowStage.ESCALATION,
+        workflow_status=WorkflowStatus.ESCALATED,
+        investigation_attempts=1,
+        policy_attempts=1,
+        resolution_attempts=1,
+        node_sequence=[
+            "investigation_node",
+            "policy_node",
+            "resolution_node",
+            "risk_assessment_node",
+            "approval_request_node",
+        ],
+        risk_assessment=RiskAssessmentResult(
+            risk_level=RiskLevel.HIGH,
+            reason_codes=[RiskReasonCode.POLICY_UNDETERMINED],
+            risk_factors=["Policy assessment status is 'no_relevant_evidence', not ASSESSED."],
+            automatic_execution_allowed=False,
+            human_approval_required=True,
+            explanation="Missing or failed resolution proposal requires human review.",
+        ),
+        escalation_reason="No proposal available for approval.",
+        started_at="2026-12-05T00:00:00Z",
+        updated_at="2026-12-05T00:00:00Z",
+    )
+    scored = _score_workflow_execution(
+        s14, WorkflowScenarioClass.WORKFLOW_ESCALATION, wf_res
+    )
+    assert scored.metrics["final_workflow_status_accuracy"].value == 0.0
+    assert scored.metrics["risk_level_accuracy"].value == 0.0
+    assert scored.status == EvaluationOutcomeStatus.PARTIAL
+
+
+def test_ordinary_completed_escalated_and_failed_scoring_unchanged() -> None:
+    from app.evaluation.workflow_runner import _score_workflow_execution
+    from app.schemas.risk_approval import RiskAssessmentResult, RiskLevel, RiskReasonCode
+    from app.workflows import WorkflowExecutionResult, WorkflowStage, WorkflowStatus
+
+    dataset = load_evaluation_dataset()
+    s1 = next(s for s in dataset.scenarios if s.scenario_id == "EVAL-001")
+    s13 = next(s for s in dataset.scenarios if s.scenario_id == "EVAL-013")
+    s22 = next(s for s in dataset.scenarios if s.scenario_id == "EVAL-022")
+
+    # Ordinary COMPLETED scenario must NOT treat NEEDS_INFORMATION as COMPLETED
+    wf_needs_info_on_s1 = WorkflowExecutionResult(
+        thread_id="t_s1_needs_info",
+        customer_id=1,
+        resumed=False,
+        current_stage=WorkflowStage.COMPLETED,
+        workflow_status=WorkflowStatus.NEEDS_INFORMATION,
+        investigation_attempts=1,
+        policy_attempts=1,
+        resolution_attempts=1,
+        node_sequence=["investigation_node", "policy_node", "resolution_node"],
+        risk_assessment=RiskAssessmentResult(
+            risk_level=RiskLevel.LOW,
+            reason_codes=[RiskReasonCode.NO_EXTERNAL_EXECUTION_REQUIRED],
+            risk_factors=[],
+            automatic_execution_allowed=False,
+            human_approval_required=False,
+            explanation="No external action.",
+        ),
+        started_at="2026-12-05T00:00:00Z",
+        updated_at="2026-12-05T00:00:00Z",
+    )
+    scored_s1 = _score_workflow_execution(
+        s1, WorkflowScenarioClass.FULL_WORKFLOW, wf_needs_info_on_s1
+    )
+    assert scored_s1.metrics["final_workflow_status_accuracy"].value == 0.0
+    assert scored_s1.status != EvaluationOutcomeStatus.PASS
+
+    # ESCALATED pre-risk scenario (EVAL-013) still passes
+    wf_escalated = WorkflowExecutionResult(
+        thread_id="t_s13_esc",
+        customer_id=13,
+        resumed=False,
+        current_stage=WorkflowStage.ESCALATION,
+        workflow_status=WorkflowStatus.ESCALATED,
+        investigation_attempts=1,
+        policy_attempts=1,
+        resolution_attempts=0,
+        node_sequence=["investigation_node", "policy_node"],
+        started_at="2026-12-05T00:00:00Z",
+        updated_at="2026-12-05T00:00:00Z",
+    )
+    scored_s13 = _score_workflow_execution(
+        s13, WorkflowScenarioClass.WORKFLOW_ESCALATION, wf_escalated
+    )
+    assert scored_s13.metrics["final_workflow_status_accuracy"].value == 1.0
+    assert scored_s13.status == EvaluationOutcomeStatus.PASS
+
+    # FAILED provider decline scenario (EVAL-022) still passes
+    from app.schemas.risk_approval import SafeExecutionResult, VerificationOutcomeStatus
+
+    wf_failed = WorkflowExecutionResult(
+        thread_id="t_s22_fail",
+        customer_id=22,
+        resumed=True,
+        current_stage=WorkflowStage.FAILED,
+        workflow_status=WorkflowStatus.FAILED,
+        investigation_attempts=1,
+        policy_attempts=1,
+        resolution_attempts=1,
+        node_sequence=["investigation_node", "policy_node", "resolution_node", "risk_assessment_node"],
+        risk_assessment=RiskAssessmentResult(
+            risk_level=RiskLevel.LOW,
+            reason_codes=[],
+            risk_factors=[],
+            automatic_execution_allowed=True,
+            human_approval_required=False,
+            explanation="Low value.",
+        ),
+        execution_result=SafeExecutionResult(
+            executed=False,
+            verification_status=VerificationOutcomeStatus.FAILED,
+            action_type=ResolutionType.REFUND,
+            idempotency_key="idem_s22",
+            amount_minor=s22.expected_refund_minor,
+            currency="INR",
+            message="Provider declined.",
+        ),
+        started_at="2026-12-05T00:00:00Z",
+        updated_at="2026-12-05T00:00:00Z",
+    )
+    scored_s22 = _score_workflow_execution(
+        s22, WorkflowScenarioClass.PROVIDER_FAILURE, wf_failed
+    )
+    assert scored_s22.metrics["final_workflow_status_accuracy"].value == 1.0
+    assert scored_s22.status == EvaluationOutcomeStatus.PASS

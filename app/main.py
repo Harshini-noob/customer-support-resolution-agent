@@ -1,13 +1,55 @@
-from fastapi import FastAPI
+from time import perf_counter
+
+from fastapi import FastAPI, HTTPException, Request, Response
 
 from app.api.routes.health import router as health_router
 from app.core.config import settings
+from app.observability import (
+    configure_logging,
+    configure_tracing,
+    correlation_scope,
+    generate_metrics_exposition,
+    generate_trace_id,
+    get_metrics,
+    validate_trace_id,
+)
+
+configure_logging(settings.LOG_LEVEL)
+configure_tracing()
 
 app = FastAPI(
     title=settings.APP_NAME,
     description="AI-powered customer support resolution system.",
     debug=settings.DEBUG,
 )
+
+
+@app.middleware("http")
+async def correlation_context_middleware(request: Request, call_next) -> Response:
+    """Bind a validated or newly generated trace_id for the request lifecycle."""
+    incoming = request.headers.get("X-Correlation-ID") or request.headers.get("X-Trace-ID")
+    trace_id = validate_trace_id(incoming) or generate_trace_id()
+    start = perf_counter()
+    with correlation_scope(trace_id=trace_id):
+        response = await call_next(request)
+    response.headers["X-Correlation-ID"] = trace_id
+    get_metrics().record_http_request(
+        method=request.method,
+        path=request.url.path,
+        status_code=response.status_code,
+        duration_seconds=perf_counter() - start,
+    )
+    return response
+
+
+@app.get("/metrics", include_in_schema=False)
+def prometheus_metrics() -> Response:
+    """Expose Prometheus runtime metrics when enabled."""
+    if not get_metrics().enabled:
+        raise HTTPException(status_code=404, detail="Metrics are disabled.")
+    payload, content_type = generate_metrics_exposition()
+    return Response(content=payload, media_type=content_type)
+
 
 app.include_router(health_router)
 

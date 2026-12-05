@@ -25,6 +25,7 @@ from app.integrations.schemas import (
     RefundExecutionRequest,
     ReturnPickupRequest,
 )
+from app.observability import get_metrics, mark_span_error, start_span
 from app.schemas.refund import RefundItemRequest
 from app.schemas.risk_approval import SafeExecutionResult, VerificationOutcomeStatus
 from app.services.audit_service import AuditService
@@ -153,48 +154,80 @@ class SafeExecutionService:
             },
         )
 
-        try:
-            res = self._payment_gateway.execute_authorized_refund(
-                gw_auth,
-                RefundExecutionRequest(
-                    payment_reference=primary_alloc.provider_reference,
+        with start_span(
+            "payment.execute",
+            attributes={
+                "execution.action_type": ResolutionType.REFUND.value,
+                "execution.amount_minor": recalc.proposed_refund_minor,
+                "execution.currency": recalc.currency,
+            },
+        ) as pay_span:
+            try:
+                res = self._payment_gateway.execute_authorized_refund(
+                    gw_auth,
+                    RefundExecutionRequest(
+                        payment_reference=primary_alloc.provider_reference,
+                        amount_minor=recalc.proposed_refund_minor,
+                        currency=recalc.currency,
+                        idempotency_key=idem_key,
+                    ),
+                )
+            except (IntegrationTimeoutError, ProviderUnavailableError) as exc:
+                get_metrics().record_payment_execution("unknown")
+                mark_span_error(
+                    pay_span,
+                    code=exc.error_code,
+                    message="Provider timed out or unavailable; outcome is unknown.",
+                    error_type=exc.__class__.__name__,
+                )
+                self._record_audit(
+                    workflow_id=workflow_id,
+                    customer_id=customer_id,
+                    event_type="execution_uncertain",
+                    proposal_fingerprint=expected_fp,
+                    metadata={"error_code": exc.error_code},
+                )
+                return SafeExecutionResult(
+                    executed=False,
+                    verification_status=VerificationOutcomeStatus.UNKNOWN,
+                    action_type=ResolutionType.REFUND,
+                    idempotency_key=idem_key,
                     amount_minor=recalc.proposed_refund_minor,
                     currency=recalc.currency,
+                    message="Provider timed out or unavailable; outcome is unknown and requires verification.",
+                )
+            except IdempotencyConflictError as exc:
+                get_metrics().record_payment_execution("conflict")
+                mark_span_error(
+                    pay_span,
+                    code=exc.error_code,
+                    message=exc.message,
+                    error_type=exc.__class__.__name__,
+                )
+                self._record_audit(
+                    workflow_id=workflow_id,
+                    customer_id=customer_id,
+                    event_type="execution_conflict",
+                    proposal_fingerprint=expected_fp,
+                    metadata={"error_code": exc.error_code},
+                )
+                return SafeExecutionResult(
+                    executed=False,
+                    verification_status=VerificationOutcomeStatus.FAILED,
+                    action_type=ResolutionType.REFUND,
                     idempotency_key=idem_key,
-                ),
-            )
-        except (IntegrationTimeoutError, ProviderUnavailableError) as exc:
-            self._record_audit(
-                workflow_id=workflow_id,
-                customer_id=customer_id,
-                event_type="execution_uncertain",
-                proposal_fingerprint=expected_fp,
-                metadata={"error_code": exc.error_code},
-            )
-            return SafeExecutionResult(
-                executed=False,
-                verification_status=VerificationOutcomeStatus.UNKNOWN,
-                action_type=ResolutionType.REFUND,
-                idempotency_key=idem_key,
-                amount_minor=recalc.proposed_refund_minor,
-                currency=recalc.currency,
-                message="Provider timed out or unavailable; outcome is unknown and requires verification.",
-            )
-        except IdempotencyConflictError as exc:
-            self._record_audit(
-                workflow_id=workflow_id,
-                customer_id=customer_id,
-                event_type="execution_conflict",
-                proposal_fingerprint=expected_fp,
-                metadata={"error_code": exc.error_code},
-            )
-            return SafeExecutionResult(
-                executed=False,
-                verification_status=VerificationOutcomeStatus.FAILED,
-                action_type=ResolutionType.REFUND,
-                idempotency_key=idem_key,
-                message=exc.message,
-            )
+                    message=exc.message,
+                )
+
+            pay_span.set_attribute("execution.outcome", res.outcome.value)
+            pay_span.set_attribute("execution.idempotent_replay", res.idempotent_replay)
+            get_metrics().record_payment_execution(res.outcome.value)
+            if res.outcome == ExecutionOutcome.REJECTED:
+                mark_span_error(
+                    pay_span,
+                    code="provider_rejected",
+                    message="Provider rejected refund execution.",
+                )
 
         if res.outcome == ExecutionOutcome.SUCCESS:
             v_status = VerificationOutcomeStatus.SUCCEEDED

@@ -40,6 +40,7 @@ from app.services.exceptions import (
     ServiceError,
     ValidationError,
 )
+from app.schemas.refund import RefundProposalStatus
 from app.services.refund_calculation_service import RefundCalculationService
 from app.services.return_eligibility_service import ReturnEligibilityService
 from app.tools.context import TrustedCustomerContext
@@ -489,15 +490,28 @@ class ResolutionAgent:
                     eligibility_result=proposal.eligibility_result,
                 )
             )
+            is_rejected = proposal.proposal_status == RefundProposalStatus.REJECTED
             records.append(
                 DeterministicValidationRecord(
                     validator_name="RefundCalculationService",
-                    passed=True,
+                    passed=not is_rejected,
                     reason_code=proposal.proposal_status.value,
                     message=proposal.reason,
                     refund_proposal=proposal,
                 )
             )
+            if is_rejected:
+                return (
+                    ResolutionStatus.REJECTED,
+                    records,
+                    None,
+                    None,
+                    True,
+                    ResolutionAgentError(
+                        code=ResolutionErrorCode.DETERMINISTIC_VALIDATION_FAILED,
+                        message=proposal.reason,
+                    ),
+                )
             return (
                 ResolutionStatus.VALIDATED,
                 records,

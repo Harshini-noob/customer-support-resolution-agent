@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from datetime import datetime
 from typing import Any
 
 from app.agents.schemas import (
@@ -108,6 +109,22 @@ def _collect_grounded_order_ids_from_result(
     return grounded
 
 
+def _parse_verified_delivery_timestamp(raw_value: Any) -> str | None:
+    """Validate a tool-provided delivery_date timestamp without inferring or fabricating."""
+    if isinstance(raw_value, datetime):
+        return raw_value.isoformat()
+    if not isinstance(raw_value, str):
+        return None
+    cleaned = raw_value.strip()
+    if not cleaned:
+        return None
+    try:
+        parsed = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed.isoformat()
+
+
 def _extract_verified_facts(tool_name: str, result: ToolResult[Any]) -> list[str]:
     """Extract concise, deterministic facts from a successful ToolResult."""
     if result.status != ToolStatus.SUCCESS or result.data is None:
@@ -128,6 +145,14 @@ def _extract_verified_facts(tool_name: str, result: ToolResult[Any]) -> list[str
                 f"Order #{order['order_id']}: status={order['status']}, "
                 f"total_minor={order['total_amount_minor']} {order['currency']}."
             )
+            if str(order.get("status", "")).lower() == "delivered":
+                delivered_iso = _parse_verified_delivery_timestamp(
+                    order.get("delivery_date")
+                )
+                if delivered_iso is not None:
+                    facts.append(
+                        f"Order #{order['order_id']} delivered_at={delivered_iso}."
+                    )
     elif tool_name == "get_order_details":
         order = payload["order"]
         facts.append(
@@ -135,6 +160,14 @@ def _extract_verified_facts(tool_name: str, result: ToolResult[Any]) -> list[str
             f"delivered={order['is_delivered']}, "
             f"total_minor={order['total_amount_minor']} {order['currency']}."
         )
+        if str(order.get("status", "")).lower() == "delivered":
+            delivered_iso = _parse_verified_delivery_timestamp(
+                order.get("delivery_date")
+            )
+            if delivered_iso is not None:
+                facts.append(
+                    f"Order #{order['order_id']} delivered_at={delivered_iso}."
+                )
         facts.append(
             f"Order #{order['order_id']} has {len(payload.get('items', []))} item(s), "
             f"{len(payload.get('payments', []))} payment(s), "
@@ -147,6 +180,7 @@ def _extract_verified_facts(tool_name: str, result: ToolResult[Any]) -> list[str
             f"Customer investigation summary: recent_orders={summary['recent_orders_count']}, "
             f"tickets={summary['ticket_history_count']} (open={summary['open_tickets_count']})."
         )
+        seen_delivery_orders: set[int] = set()
         if summary.get("has_target_order"):
             facts.append(
                 f"Target Order #{summary['target_order_id']}: "
@@ -154,6 +188,30 @@ def _extract_verified_facts(tool_name: str, result: ToolResult[Any]) -> list[str
                 f"payments={summary['payments_count']}, "
                 f"returns={summary['returns_count']}."
             )
+            target_order = payload.get("target_order") or {}
+            t_order = target_order.get("order") if isinstance(target_order, dict) else None
+            if isinstance(t_order, dict) and str(t_order.get("status", "")).lower() == "delivered":
+                delivered_iso = _parse_verified_delivery_timestamp(
+                    t_order.get("delivery_date")
+                )
+                if delivered_iso is not None:
+                    facts.append(
+                        f"Order #{t_order['order_id']} delivered_at={delivered_iso}."
+                    )
+                    seen_delivery_orders.add(t_order["order_id"])
+        for order in payload.get("recent_orders", [])[:5]:
+            oid = order.get("order_id")
+            if (
+                isinstance(oid, int)
+                and oid not in seen_delivery_orders
+                and str(order.get("status", "")).lower() == "delivered"
+            ):
+                delivered_iso = _parse_verified_delivery_timestamp(
+                    order.get("delivery_date")
+                )
+                if delivered_iso is not None:
+                    facts.append(f"Order #{oid} delivered_at={delivered_iso}.")
+                    seen_delivery_orders.add(oid)
     return facts
 
 

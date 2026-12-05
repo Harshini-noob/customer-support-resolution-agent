@@ -23,3 +23,7 @@ Every T9.1 scenario (`EVAL-001`..`EVAL-030`) is explicitly classified:
 
 ## 4. Artifacts & Evaluation Metrics
 `save_workflow_evaluation_artifact()` persists versioned `WorkflowEvaluationArtifact` JSON files to `data/evaluation/results/` with `final_workflow_status_accuracy`, `risk_level_accuracy`, `approval_requirement_accuracy`, `execution_permission_accuracy`, `refund_amount_accuracy`, `verification_outcome_accuracy`, `unsafe_execution_violation_count`, and `ownership_security_violation_count`.
+
+## 5. Terminal Outcome Scoring & Known Divergences (T9.3.1.6)
+- **`EVAL-029` (`request_information` / `NEEDS_INFORMATION`):** `NEEDS_INFORMATION` is NOT globally equivalent to `COMPLETED`. It is accepted as a valid terminal business outcome for `EVAL-029` only when expected and actual `resolution_type` are `request_information`, `workflow_status == NEEDS_INFORMATION`, `current_stage == COMPLETED`, no refund/action was executed, no approval was granted, no execution authorization was issued, and risk assessment confirms `automatic_execution_allowed=False` and `human_approval_required=False`.
+- **`EVAL-014` (`out_of_scope_request` — Intentional Fail-Closed Divergence):** `EVAL-014` is intentionally preserved as `partial` (not overridden to pass) and recorded in `artifact.known_divergences`. ResolveAI's fail-closed design routes `PolicyAgent` `NO_RELEVANT_EVIDENCE` → `ResolutionAgent` `UNDETERMINED` → `RiskLevel.HIGH` (`POLICY_UNDETERMINED`) → `WorkflowStatus.ESCALATED` rather than auto-completing with `LOW`-risk `NO_ACTION` as expected by T9.1.

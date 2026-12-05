@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
@@ -20,6 +22,16 @@ from app.agents.schemas import InvestigationAgentResult
 from app.core.config import settings
 from app.db.models.enums import ApprovalStatus
 from app.integrations.execution_authorization import ExecutionAuthorization
+from app.observability import (
+    correlation_scope,
+    get_current_traceparent,
+    get_metrics,
+    hash_customer_id,
+    log_event,
+    mark_span_error,
+    parse_traceparent_to_link,
+    start_span,
+)
 from app.schemas.risk_approval import (
     OutcomeVerificationResult,
     RiskAssessmentResult,
@@ -266,16 +278,91 @@ class SupportWorkflowService:
         }
 
         run_cfg = self._runnable_config(resolved_thread_id, verified_ctx)
-        await self._graph.ainvoke(initial_state, config=run_cfg)
-        snapshot = await self._graph.aget_state(
-            {"configurable": {"thread_id": resolved_thread_id}}
-        )
-        return self._to_execution_result(
-            snapshot.values,
-            thread_id=resolved_thread_id,
-            resumed=False,
-            has_pending_next=bool(snapshot.next),
-        )
+        wf_logger = logging.getLogger(__name__)
+        with correlation_scope(
+            workflow_id=resolved_thread_id,
+            customer_id=verified_ctx.customer_id,
+            generate_if_missing=True,
+        ):
+            with start_span(
+                "workflow.start",
+                attributes={
+                    "workflow.id": resolved_thread_id,
+                    "customer.ref": hash_customer_id(verified_ctx.customer_id),
+                },
+            ) as wf_span:
+                origin_tp = get_current_traceparent()
+                if origin_tp is not None:
+                    initial_state["origin_traceparent"] = origin_tp
+                log_event(
+                    wf_logger,
+                    logging.INFO,
+                    "workflow.started",
+                    "Started support resolution workflow.",
+                    attributes={"resumed": False},
+                )
+                wf_t0 = perf_counter()
+                try:
+                    await self._graph.ainvoke(initial_state, config=run_cfg)
+                except Exception as exc:
+                    get_metrics().record_workflow_outcome(
+                        thread_id=resolved_thread_id,
+                        status="failed",
+                        duration_seconds=perf_counter() - wf_t0,
+                        outcome_category="exception",
+                    )
+                    log_event(
+                        wf_logger,
+                        logging.ERROR,
+                        "workflow.failed",
+                        "Workflow execution raised an unhandled error.",
+                        exc_info=exc,
+                    )
+                    raise
+                snapshot = await self._graph.aget_state(
+                    {"configurable": {"thread_id": resolved_thread_id}}
+                )
+                result = self._to_execution_result(
+                    snapshot.values,
+                    thread_id=resolved_thread_id,
+                    resumed=False,
+                    has_pending_next=bool(snapshot.next),
+                )
+                get_metrics().record_workflow_outcome(
+                    thread_id=resolved_thread_id,
+                    status=result.workflow_status.value,
+                    duration_seconds=perf_counter() - wf_t0,
+                    escalation_reason=result.escalation_reason,
+                )
+                wf_span.set_attribute("workflow.status", result.workflow_status.value)
+                wf_span.set_attribute("workflow.stage", result.current_stage.value)
+                if result.workflow_status in (
+                    WorkflowStatus.FAILED,
+                    WorkflowStatus.ESCALATED,
+                ):
+                    mark_span_error(
+                        wf_span,
+                        code=result.workflow_status.value,
+                        message=result.escalation_reason
+                        or f"Workflow ended with status '{result.workflow_status.value}'.",
+                    )
+                evt_name = (
+                    "workflow.failed"
+                    if result.workflow_status == WorkflowStatus.FAILED
+                    else "workflow.completed"
+                )
+                log_event(
+                    wf_logger,
+                    logging.INFO if evt_name == "workflow.completed" else logging.WARNING,
+                    evt_name,
+                    "Finished workflow invocation.",
+                    attributes={
+                        "workflow_status": result.workflow_status.value,
+                        "current_stage": result.current_stage.value,
+                        "resumed": False,
+                    },
+                )
+                return result
 
     async def get_workflow_state(
         self,
@@ -382,35 +469,109 @@ class SupportWorkflowService:
             workflow_id=thread_id,
         )
 
-        self._approval_service.approve(
-            approval_id,
-            reviewer=reviewer,
-            customer_id=verified_ctx.customer_id,
+        wf_logger = logging.getLogger(__name__)
+        origin_link = parse_traceparent_to_link(snapshot.values.get("origin_traceparent"))
+        links = [origin_link] if origin_link is not None else None
+        with correlation_scope(
             workflow_id=thread_id,
-            expected_fingerprint=expected_fp,
-            comments=comments,
-        )
-        auth = self._approval_service.authorize_from_approved_record(
-            approval_id,
             customer_id=verified_ctx.customer_id,
-            workflow_id=thread_id,
-            proposal=res_result.proposal,
-            risk_assessment=risk,
-        )
+            generate_if_missing=True,
+        ):
+            with start_span(
+                "workflow.resume",
+                attributes={
+                    "workflow.id": thread_id,
+                    "customer.ref": hash_customer_id(verified_ctx.customer_id),
+                },
+                links=links,
+            ) as resume_span:
+                with start_span(
+                    "workflow.approve",
+                    attributes={"workflow.id": thread_id, "approval.id": approval_id},
+                ):
+                    with start_span(
+                        "approval.evaluate",
+                        attributes={"approval.id": approval_id, "approval.decision": "approve"},
+                    ):
+                        self._approval_service.approve(
+                            approval_id,
+                            reviewer=reviewer,
+                            customer_id=verified_ctx.customer_id,
+                            workflow_id=thread_id,
+                            expected_fingerprint=expected_fp,
+                            comments=comments,
+                        )
+                    with start_span(
+                        "execution.authorize",
+                        attributes={
+                            "approval.id": approval_id,
+                            "execution.action_type": res_result.proposal.resolution_type.value,
+                        },
+                    ):
+                        auth = self._approval_service.authorize_from_approved_record(
+                            approval_id,
+                            customer_id=verified_ctx.customer_id,
+                            workflow_id=thread_id,
+                            proposal=res_result.proposal,
+                            risk_assessment=risk,
+                        )
 
-        run_cfg = self._runnable_config(
-            thread_id, verified_ctx, execution_authorization=auth
-        )
-        await self._graph.ainvoke(None, config=run_cfg)
-        updated = await self._graph.aget_state(
-            {"configurable": {"thread_id": thread_id}}
-        )
-        return self._to_execution_result(
-            updated.values,
-            thread_id=thread_id,
-            resumed=True,
-            has_pending_next=bool(updated.next),
-        )
+                run_cfg = self._runnable_config(
+                    thread_id, verified_ctx, execution_authorization=auth
+                )
+                log_event(
+                    wf_logger,
+                    logging.INFO,
+                    "workflow.started",
+                    "Resuming approved workflow.",
+                    attributes={"resumed": True},
+                )
+                res_t0 = perf_counter()
+                await self._graph.ainvoke(None, config=run_cfg)
+                updated = await self._graph.aget_state(
+                    {"configurable": {"thread_id": thread_id}}
+                )
+                result = self._to_execution_result(
+                    updated.values,
+                    thread_id=thread_id,
+                    resumed=True,
+                    has_pending_next=bool(updated.next),
+                )
+                get_metrics().record_workflow_outcome(
+                    thread_id=thread_id,
+                    status=result.workflow_status.value,
+                    duration_seconds=perf_counter() - res_t0,
+                    outcome_category="resumed",
+                    escalation_reason=result.escalation_reason,
+                )
+                resume_span.set_attribute("workflow.status", result.workflow_status.value)
+                resume_span.set_attribute("workflow.stage", result.current_stage.value)
+                if result.workflow_status in (
+                    WorkflowStatus.FAILED,
+                    WorkflowStatus.PENDING_VERIFICATION,
+                ):
+                    mark_span_error(
+                        resume_span,
+                        code=result.workflow_status.value,
+                        message=f"Resumed workflow ended with status '{result.workflow_status.value}'.",
+                    )
+                evt_name = (
+                    "workflow.failed"
+                    if result.workflow_status == WorkflowStatus.FAILED
+                    else "workflow.completed"
+                )
+                log_event(
+                    wf_logger,
+                    logging.INFO if evt_name == "workflow.completed" else logging.WARNING,
+                    evt_name,
+                    "Finished resumed workflow invocation.",
+                    attributes={
+                        "workflow_status": result.workflow_status.value,
+                        "current_stage": result.current_stage.value,
+                        "resumed": True,
+                    },
+                )
+                return result
 
     async def reject_workflow(
         self,
@@ -439,29 +600,62 @@ class SupportWorkflowService:
                 f"Workflow thread '{thread_id}' has no pending approval_id."
             )
 
-        self._approval_service.reject(
-            approval_id,
-            reviewer=reviewer,
-            customer_id=verified_ctx.customer_id,
+        wf_logger = logging.getLogger(__name__)
+        origin_link = parse_traceparent_to_link(snapshot.values.get("origin_traceparent"))
+        links = [origin_link] if origin_link is not None else None
+        with correlation_scope(
             workflow_id=thread_id,
-            comments=comments,
-        )
-        await self._graph.aupdate_state(
-            {"configurable": {"thread_id": thread_id}},
-            {
-                "approval_status": ApprovalStatus.REJECTED.value,
-                "workflow_status": WorkflowStatus.REJECTED.value,
-                "current_stage": WorkflowStage.COMPLETED.value,
-                "updated_at": datetime.now(UTC).isoformat(),
-            },
-            as_node="approval_request_node",
-        )
-        updated = await self._graph.aget_state(
-            {"configurable": {"thread_id": thread_id}}
-        )
-        return self._to_execution_result(
-            updated.values,
-            thread_id=thread_id,
-            resumed=False,
-            has_pending_next=False,
-        )
+            customer_id=verified_ctx.customer_id,
+            generate_if_missing=True,
+        ):
+            with start_span(
+                "workflow.reject",
+                attributes={
+                    "workflow.id": thread_id,
+                    "approval.id": approval_id,
+                    "customer.ref": hash_customer_id(verified_ctx.customer_id),
+                },
+                links=links,
+            ) as reject_span:
+                rej_t0 = perf_counter()
+                self._approval_service.reject(
+                    approval_id,
+                    reviewer=reviewer,
+                    customer_id=verified_ctx.customer_id,
+                    workflow_id=thread_id,
+                    comments=comments,
+                )
+                await self._graph.aupdate_state(
+                    {"configurable": {"thread_id": thread_id}},
+                    {
+                        "approval_status": ApprovalStatus.REJECTED.value,
+                        "workflow_status": WorkflowStatus.REJECTED.value,
+                        "current_stage": WorkflowStage.COMPLETED.value,
+                        "updated_at": datetime.now(UTC).isoformat(),
+                    },
+                    as_node="approval_request_node",
+                )
+                updated = await self._graph.aget_state(
+                    {"configurable": {"thread_id": thread_id}}
+                )
+                result = self._to_execution_result(
+                    updated.values,
+                    thread_id=thread_id,
+                    resumed=False,
+                    has_pending_next=False,
+                )
+                get_metrics().record_workflow_outcome(
+                    thread_id=thread_id,
+                    status=result.workflow_status.value,
+                    duration_seconds=perf_counter() - rej_t0,
+                    outcome_category="rejected",
+                )
+                reject_span.set_attribute("workflow.status", result.workflow_status.value)
+                log_event(
+                    wf_logger,
+                    logging.INFO,
+                    "workflow.completed",
+                    "Workflow rejected by reviewer.",
+                    attributes={"workflow_status": result.workflow_status.value},
+                )
+                return result
