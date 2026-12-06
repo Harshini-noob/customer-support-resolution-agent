@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from app.agents.schemas import InvestigationAgentResult
 from app.db.models.enums import PolicyCategory
 from app.schemas.policy import PolicyRetrievalStatus
+from app.tools.schemas import PolicyEvidenceItem
 
 POLICY_AGENT_TOOL_ALLOWLIST: frozenset[str] = frozenset(
     {"retrieve_policy_evidence"}
@@ -67,6 +68,7 @@ class PolicyAgentConfig(BaseModel):
     max_tokens: int = Field(default=1024, ge=128, le=4096)
     structured_max_retries: int = Field(default=2, ge=0, le=5)
     timeout_seconds: float | None = Field(default=None, gt=0.0, le=600.0)
+    keep_alive: str | int | None = None
 
 
 class PolicyAgentRequest(BaseModel):
@@ -146,6 +148,16 @@ class PolicyRetrievalAudit(BaseModel):
     evidence_chunk_ids: list[int]
     evidence_policy_ids: list[str]
     error_code: str | None = None
+
+
+class PolicyRetrievalSnapshot(BaseModel):
+    """Reusable policy retrieval snapshot bound to a single workflow retry."""
+
+    model_config = ConfigDict(frozen=True)
+
+    evidence_items: list[PolicyEvidenceItem] = Field(default_factory=list)
+    retrieval_audits: list[PolicyRetrievalAudit] = Field(default_factory=list)
+    limit_reached: bool = False
 
 
 class PolicyAgentResult(BaseModel):

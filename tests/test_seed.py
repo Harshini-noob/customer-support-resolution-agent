@@ -2,7 +2,7 @@ from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.db.models import (
@@ -19,22 +19,31 @@ from app.db.models import (
     TicketCategory,
     TicketStatus,
 )
-from app.db.session import SessionLocal, engine
 from scripts.seed import seed_database
+from tests.conftest import build_isolated_test_database_url
 
 
 @pytest.fixture()
-def db_session() -> Generator[Session, None, None]:
-    """Provide a transactional session that rolls back any test-only changes."""
-    connection = engine.connect()
-    transaction = connection.begin()
-    session = SessionLocal(bind=connection, join_transaction_mode="create_savepoint")
-    try:
-        yield session
-    finally:
-        session.close()
-        transaction.rollback()
-        connection.close()
+def db_session(isolated_db_session: Session) -> Generator[Session, None, None]:
+    """Provide an isolated transactional session on the dedicated test database."""
+    yield isolated_db_session
+
+
+def test_seed_uses_isolated_test_database_and_fails_closed(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    current_db = db_session.execute(text("SELECT current_database()")).scalar()
+    assert current_db == "resolveai_test"
+
+    monkeypatch.setenv("TEST_POSTGRES_DB", "resolveai")
+    with pytest.raises(RuntimeError, match="isolated from development database"):
+        build_isolated_test_database_url()
+
+    monkeypatch.delenv("TEST_POSTGRES_DB", raising=False)
+    monkeypatch.setenv("TEST_DATABASE_URL", "postgresql+psycopg://u:p@localhost:5432/resolveai")
+    with pytest.raises(RuntimeError, match="isolated from development database"):
+        build_isolated_test_database_url()
 
 
 def test_seed_is_idempotent_and_has_expected_counts(db_session: Session) -> None:

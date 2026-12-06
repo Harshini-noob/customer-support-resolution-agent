@@ -30,6 +30,7 @@ class OrderRepository(BaseRepository[Order]):
         self.validate_pagination(offset, limit)
         stmt = (
             select(Order)
+            .options(selectinload(Order.items))
             .where(Order.customer_id == customer_id)
             .order_by(Order.id)
             .offset(offset)

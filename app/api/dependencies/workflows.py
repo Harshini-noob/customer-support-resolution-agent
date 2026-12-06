@@ -84,7 +84,10 @@ async def get_support_workflow_service(
     pol_agent = PolicyAgent(
         llm_provider,
         pol_registry,
-        config=PolicyAgentConfig(timeout_seconds=settings.POLICY_AGENT_TIMEOUT_SECONDS),
+        config=PolicyAgentConfig(
+            timeout_seconds=settings.POLICY_AGENT_TIMEOUT_SECONDS,
+            keep_alive="10m",
+        ),
     )
     res_agent = ResolutionAgent(
         llm_provider,

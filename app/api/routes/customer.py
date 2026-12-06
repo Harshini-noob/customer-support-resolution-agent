@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.api.dependencies.workflows import get_support_workflow_service
 from app.auth.dependencies import get_trusted_customer_context
 from app.schemas.customer_api import (
+    CustomerOrderItemResponse,
     CustomerOrdersListResponse,
     CustomerOrderSummaryResponse,
     CustomerProfileResponse,
@@ -96,6 +97,15 @@ def list_customer_orders(
                 total_amount_minor=o.total_amount_minor,
                 delivered_at=o.delivered_at,
                 created_at=o.created_at,
+                items=[
+                    CustomerOrderItemResponse(
+                        order_item_id=item.id,
+                        product_name=item.product_name,
+                        quantity=item.quantity,
+                        unit_price_minor=item.unit_price_minor,
+                    )
+                    for item in sorted(o.items, key=lambda i: i.id)
+                ],
             )
             for o in orders
         ],

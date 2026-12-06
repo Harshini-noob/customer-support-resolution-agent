@@ -25,6 +25,17 @@ class CustomerProfileResponse(BaseModel):
     created_at: datetime
 
 
+class CustomerOrderItemResponse(BaseModel):
+    """Customer-safe order item summary for refund item selection."""
+
+    model_config = ConfigDict(frozen=True)
+
+    order_item_id: int
+    product_name: str
+    quantity: int
+    unit_price_minor: int
+
+
 class CustomerOrderSummaryResponse(BaseModel):
     """Customer-safe order summary."""
 
@@ -36,6 +47,7 @@ class CustomerOrderSummaryResponse(BaseModel):
     total_amount_minor: int
     delivered_at: datetime | None = None
     created_at: datetime
+    items: list[CustomerOrderItemResponse] = Field(default_factory=list)
 
 
 class CustomerOrdersListResponse(BaseModel):

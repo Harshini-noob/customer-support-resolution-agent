@@ -78,6 +78,22 @@ def main(argv: list[str] | None = None) -> int:
         help="Create account in disabled state.",
     )
 
+    reset_parser = subparsers.add_parser(
+        "reset-password",
+        help="Reset password for an existing user account.",
+    )
+    reset_parser.add_argument(
+        "--account-id",
+        type=int,
+        required=True,
+        help="Existing user_accounts primary key.",
+    )
+    reset_parser.add_argument(
+        "--password-stdin",
+        action="store_true",
+        help="Read new password from stdin instead of interactive prompt.",
+    )
+
     args = parser.parse_args(argv)
     try:
         password = _read_password(from_stdin=args.password_stdin)
@@ -95,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
                     customer_id=args.customer_id,
                     is_active=not args.inactive,
                 )
-            else:
+            elif args.role == "reviewer":
                 account = service.provision_reviewer_account(
                     email=args.email,
                     password=password,
@@ -103,17 +119,34 @@ def main(argv: list[str] | None = None) -> int:
                     reviewer_role=args.reviewer_role,
                     is_active=not args.inactive,
                 )
+            else:
+                account = service.reset_password(
+                    account_id=args.account_id,
+                    new_password=password,
+                )
             session.commit()
         except ServiceError as exc:
             session.rollback()
-            print(f"Provisioning rejected: {exc.message}", file=sys.stderr)
+            action_label = "Password reset" if args.role == "reset-password" else "Provisioning"
+            print(f"{action_label} rejected: {exc.message}", file=sys.stderr)
+            return 1
+        except Exception as exc:
+            session.rollback()
+            print(f"Operation failed ({exc.__class__.__name__}).", file=sys.stderr)
             return 1
 
-        print(
-            f"Provisioned {account.role.value} account "
-            f"(account_id={account.id}, is_active={account.is_active}, "
-            f"customer_id={account.customer_id}, reviewer_id={account.reviewer_id})."
-        )
+        if args.role == "reset-password":
+            print(
+                f"Reset password for {account.role.value} account "
+                f"(account_id={account.id}, is_active={account.is_active}, "
+                f"customer_id={account.customer_id}, reviewer_id={account.reviewer_id})."
+            )
+        else:
+            print(
+                f"Provisioned {account.role.value} account "
+                f"(account_id={account.id}, is_active={account.is_active}, "
+                f"customer_id={account.customer_id}, reviewer_id={account.reviewer_id})."
+            )
     return 0
 
 

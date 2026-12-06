@@ -4,12 +4,13 @@ import hashlib
 import math
 import struct
 from collections.abc import Sequence
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 import httpx
 
 from app.core.config import settings
 from app.core.exceptions import ServiceError, ValidationError
+from app.llm.ollama_provider import is_loopback_url
 
 
 class EmbeddingProviderError(ServiceError):
@@ -126,12 +127,14 @@ class OllamaEmbeddingProvider:
             raise ValidationError("All input texts must be non-empty strings.")
 
         endpoint = f"{self._base_url}/api/embed"
+        post_kwargs: dict[str, Any] = {
+            "json": {"model": self._model_name, "input": list(texts)},
+            "timeout": self._timeout_seconds,
+        }
+        if is_loopback_url(self._base_url):
+            post_kwargs["trust_env"] = False
         try:
-            response = httpx.post(
-                endpoint,
-                json={"model": self._model_name, "input": list(texts)},
-                timeout=self._timeout_seconds,
-            )
+            response = httpx.post(endpoint, **post_kwargs)
             response.raise_for_status()
             payload = response.json()
         except httpx.TimeoutException as exc:

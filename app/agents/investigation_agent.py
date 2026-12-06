@@ -61,7 +61,9 @@ _EXPLICIT_ORDER_ID_PATTERNS: tuple[re.Pattern[str], ...] = (
 
 
 def _extract_customer_order_ids(request: InvestigationAgentRequest) -> set[int]:
-    """Extract only explicit order IDs supplied by the customer."""
+    """Extract trusted target order_id if present, otherwise explicit IDs from customer text."""
+    if request.order_id is not None:
+        return {request.order_id}
     texts = [request.customer_request] + [
         msg.content
         for msg in request.conversation_history
@@ -380,6 +382,7 @@ class InvestigationAgent:
         context: TrustedCustomerContext,
         seen_calls: set[tuple[str, str]],
         grounded_order_ids: set[int],
+        target_order_id: int | None = None,
     ) -> tuple[str, ToolInvocationAudit | None, list[str], AgentError | None, bool]:
         """Validate allowlist, customer identity, grounded order_id, and deduplication."""
         # 1. Explicit allowlist and exact registry lookup
@@ -430,14 +433,15 @@ class InvestigationAgent:
                 )
                 return tool_payload, audit, [], err, True
 
-        # 3. Grounding check for order_id: never allow ungrounded/invented order IDs
+        # 3. Grounding check for order_id: never allow ungrounded/invented or substituted order IDs
         if tc.name in ("get_order_details", "investigate_customer") and tc.arguments.get("order_id") is not None:
             supplied_oid = tc.arguments["order_id"]
             if (
                 isinstance(supplied_oid, bool)
                 or not isinstance(supplied_oid, int)
                 or supplied_oid <= 0
-                or supplied_oid not in grounded_order_ids
+                or (target_order_id is not None and supplied_oid != target_order_id)
+                or (target_order_id is None and supplied_oid not in grounded_order_ids)
             ):
                 audit = ToolInvocationAudit(
                     round_number=round_number,
@@ -536,10 +540,18 @@ class InvestigationAgent:
             )
 
         customer_id = context.customer_id
+        user_content = request.customer_request
+        if request.order_id is not None:
+            user_content = (
+                f"{request.customer_request}\n\n"
+                f"Target Order ID: {request.order_id}. "
+                "Investigate this order using read-only investigation tools "
+                "(e.g. investigate_customer or get_order_details) for the authenticated customer."
+            )
         messages: list[LLMMessage] = [
             LLMMessage(role=LLMMessageRole.SYSTEM, content=_SYSTEM_PROMPT),
             *request.conversation_history,
-            LLMMessage(role=LLMMessageRole.USER, content=request.customer_request),
+            LLMMessage(role=LLMMessageRole.USER, content=user_content),
         ]
 
         gen_config = LLMGenerationConfig(
@@ -678,6 +690,7 @@ class InvestigationAgent:
                     context=context,
                     seen_calls=seen_calls,
                     grounded_order_ids=grounded_order_ids,
+                    target_order_id=request.order_id,
                 )
                 if audit is not None:
                     evidence_references.append(audit)

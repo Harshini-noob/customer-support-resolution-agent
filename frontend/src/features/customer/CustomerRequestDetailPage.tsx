@@ -1,4 +1,4 @@
-import { CheckCircle2, Clock, FileText, MessageSquare } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock, FileText, MessageSquare } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Badge, Button, Card, ErrorState, LoadingState } from "@/components";
@@ -17,43 +17,170 @@ import styles from "./CustomerPages.module.css";
 
 const MAX_RESPONSE_LENGTH = 2000;
 
-interface StageStep {
+export type StageStepState =
+  | "done"
+  | "active"
+  | "upcoming"
+  | "escalated"
+  | "failed"
+  | "needs_input"
+  | "skipped";
+
+export interface StageStep {
   key: string;
   label: string;
-  state: "done" | "active" | "upcoming";
+  state: StageStepState;
 }
 
-function buildWorkflowStages(workflow: CustomerWorkflowDetail): StageStep[] {
-  const stage = workflow.current_stage;
-  const status = workflow.workflow_status;
+const PIPELINE_STAGES = [
+  { key: "investigation", label: "Investigation" },
+  { key: "policy", label: "Policy Assessment" },
+  { key: "resolution", label: "Resolution" },
+  { key: "awaiting_approval", label: "Human Review" },
+  { key: "execution", label: "Execution" },
+  { key: "verification", label: "Verification" },
+] as const;
+
+function getPipelineStageIndex(stage: string): number {
+  switch (stage) {
+    case "investigation":
+      return 0;
+    case "policy":
+      return 1;
+    case "resolution":
+    case "risk_assessment":
+      return 2;
+    case "awaiting_approval":
+      return 3;
+    case "execution":
+      return 4;
+    case "verification":
+      return 5;
+    case "completed":
+      return 6;
+    default:
+      return -1;
+  }
+}
+
+function getCompletedStageMask(workflow: CustomerWorkflowDetail): boolean[] {
+  const hasProposal = workflow.proposed_resolution !== null;
+  const hasCitations = (workflow.supporting_citations?.length ?? 0) > 0;
+  const hasInvestigation =
+    Boolean(workflow.investigation_summary) ||
+    (workflow.verified_facts?.length ?? 0) > 0 ||
+    hasCitations ||
+    hasProposal;
+  const hasPolicy = hasCitations || hasProposal;
   const hasVerification = workflow.verification_status !== null;
 
-  const order = [
-    { key: "investigation", label: "Investigation" },
-    { key: "policy", label: "Policy Assessment" },
-    { key: "resolution", label: "Resolution" },
-    { key: "awaiting_approval", label: "Human Review" },
-    { key: "execution", label: "Execution" },
-    { key: "verification", label: "Verification" },
+  return [
+    hasInvestigation,
+    hasPolicy,
+    hasProposal,
+    hasVerification,
+    hasVerification,
+    hasVerification,
   ];
+}
 
-  let activeIndex = 0;
-  if (stage === "investigation") activeIndex = 0;
-  else if (stage === "policy") activeIndex = 1;
-  else if (stage === "resolution" || stage === "risk_assessment") activeIndex = 2;
-  else if (stage === "awaiting_approval") activeIndex = 3;
-  else if (stage === "execution") activeIndex = 4;
-  else if (stage === "verification") activeIndex = 5;
-  else if (stage === "completed") {
-    activeIndex = hasVerification ? 6 : 3;
+function getStageStateLabel(state: StageStepState): string {
+  switch (state) {
+    case "done":
+      return "Completed";
+    case "active":
+      return "In Progress";
+    case "escalated":
+      return "Escalated";
+    case "failed":
+      return "Failed";
+    case "needs_input":
+      return "Input Required";
+    case "skipped":
+      return "Not Required";
+    case "upcoming":
+      return "Pending";
+  }
+}
+
+export function buildWorkflowStages(workflow: CustomerWorkflowDetail): StageStep[] {
+  const stage = workflow.current_stage;
+  const status = workflow.workflow_status;
+  const stageIndex = getPipelineStageIndex(stage);
+  const completedMask = getCompletedStageMask(workflow);
+
+  if (status === "completed") {
+    const allCompleted = workflow.verification_status !== null || stage === "verification";
+    return PIPELINE_STAGES.map((item, idx) => ({
+      ...item,
+      state: allCompleted || idx < 3 ? "done" : "skipped",
+    }));
   }
 
-  return order.map((item, idx) => {
-    if (status === "failed" || status === "escalated" || status === "rejected") {
-      if (idx < activeIndex) return { ...item, state: "done" };
-      if (idx === activeIndex) return { ...item, state: "active" };
-      return { ...item, state: "upcoming" };
+  if (status === "escalated") {
+    const steps: StageStep[] = PIPELINE_STAGES.map((item, idx) => {
+      const isDone =
+        stageIndex > 0 && stageIndex < PIPELINE_STAGES.length
+          ? idx < stageIndex
+          : completedMask[idx];
+      return {
+        ...item,
+        state: isDone ? "done" : "upcoming",
+      };
+    });
+    steps.push({
+      key: "escalation",
+      label: "Escalation",
+      state: "escalated",
+    });
+    return steps;
+  }
+
+  if (status === "failed") {
+    if (stageIndex >= 0 && stageIndex < PIPELINE_STAGES.length) {
+      return PIPELINE_STAGES.map((item, idx) => {
+        if (idx < stageIndex) return { ...item, state: "done" };
+        if (idx === stageIndex) return { ...item, state: "failed" };
+        return { ...item, state: "upcoming" };
+      });
     }
+    const steps: StageStep[] = PIPELINE_STAGES.map((item, idx) => ({
+      ...item,
+      state: completedMask[idx] ? "done" : "upcoming",
+    }));
+    steps.push({
+      key: "failed",
+      label: "Stopped",
+      state: "failed",
+    });
+    return steps;
+  }
+
+  if (status === "rejected") {
+    const rejectIndex = stageIndex >= 0 && stageIndex < PIPELINE_STAGES.length ? stageIndex : 3;
+    return PIPELINE_STAGES.map((item, idx) => {
+      if (idx < rejectIndex) return { ...item, state: "done" };
+      if (idx === rejectIndex) return { ...item, state: "failed" };
+      return { ...item, state: "upcoming" };
+    });
+  }
+
+  if (status === "needs_information" || workflow.needs_information) {
+    const inputIndex =
+      stageIndex >= 0 && stageIndex < PIPELINE_STAGES.length
+        ? stageIndex
+        : workflow.proposed_resolution !== null
+          ? 2
+          : 0;
+    return PIPELINE_STAGES.map((item, idx) => {
+      if (idx < inputIndex) return { ...item, state: "done" };
+      if (idx === inputIndex) return { ...item, state: "needs_input" };
+      return { ...item, state: "upcoming" };
+    });
+  }
+
+  const activeIndex = stageIndex >= 0 ? stageIndex : 0;
+  return PIPELINE_STAGES.map((item, idx) => {
     if (idx < activeIndex) return { ...item, state: "done" };
     if (idx === activeIndex && stage !== "completed") return { ...item, state: "active" };
     return { ...item, state: "upcoming" };
@@ -248,6 +375,10 @@ export function CustomerRequestDetailPage() {
                 styles.timelineStep,
                 step.state === "done" ? styles.timelineStepDone : "",
                 step.state === "active" ? styles.timelineStepActive : "",
+                step.state === "escalated" || step.state === "needs_input"
+                  ? styles.timelineStepWarning
+                  : "",
+                step.state === "failed" ? styles.timelineStepDanger : "",
               ]
                 .filter(Boolean)
                 .join(" ")}
@@ -255,6 +386,14 @@ export function CustomerRequestDetailPage() {
               <span className={styles.timelineLabel}>
                 {step.state === "done" ? (
                   <CheckCircle2
+                    size={13}
+                    aria-hidden="true"
+                    style={{ marginRight: "0.25rem", verticalAlign: "middle" }}
+                  />
+                ) : step.state === "escalated" ||
+                  step.state === "failed" ||
+                  step.state === "needs_input" ? (
+                  <AlertCircle
                     size={13}
                     aria-hidden="true"
                     style={{ marginRight: "0.25rem", verticalAlign: "middle" }}
@@ -269,11 +408,7 @@ export function CustomerRequestDetailPage() {
                 {step.label}
               </span>
               <span className={styles.timelineState}>
-                {step.state === "done"
-                  ? "Completed"
-                  : step.state === "active"
-                    ? "In Progress"
-                    : "Pending"}
+                {getStageStateLabel(step.state)}
               </span>
             </li>
           ))}

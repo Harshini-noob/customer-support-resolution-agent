@@ -138,6 +138,7 @@ class SupportWorkflowState(TypedDict, total=False):
     requested_policy_categories: list[str]
     investigation_result: dict[str, Any] | None
     policy_result: dict[str, Any] | None
+    cached_policy_retrieval: dict[str, Any] | None
     resolution_result: dict[str, Any] | None
     current_stage: str
     workflow_status: str

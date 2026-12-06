@@ -7,7 +7,11 @@ import {
   useCustomerOrders,
 } from "@/features/customer/useCustomerQueries";
 import { ApiClientError } from "@/lib/apiClient";
-import type { CustomerWorkflowCreateRequest, PolicyCategory } from "@/types/api";
+import type {
+  CustomerWorkflowCreateRequest,
+  PolicyCategory,
+  RefundItemRequest,
+} from "@/types/api";
 import styles from "./CustomerPages.module.css";
 
 const MAX_REQUEST_LENGTH = 2000;
@@ -31,12 +35,43 @@ export function CustomerNewRequestPage() {
   const [customerRequest, setCustomerRequest] = useState("");
   const [selectedOrderId, setSelectedOrderId] = useState<string>("");
   const [selectedCategories, setSelectedCategories] = useState<PolicyCategory[]>([]);
+  const [selectedItemsMap, setSelectedItemsMap] = useState<Record<number, number>>({});
   const [validationError, setValidationError] = useState<string | undefined>();
+  const [refundValidationError, setRefundValidationError] = useState<string | undefined>();
   const [submitError, setSubmitError] = useState<{
     message: string;
     correlationId: string | null;
     retryable: boolean;
   } | null>(null);
+
+  const orders = ordersQuery.data?.orders ?? [];
+  const selectedOrder = orders.find((o) => String(o.order_id) === selectedOrderId);
+  const selectedOrderItems = selectedOrder?.items ?? [];
+  const isRefundRequest = selectedCategories.includes("refund");
+
+  const selectedRefundItems: RefundItemRequest[] = selectedOrderItems.flatMap(
+    (item) => {
+      const qty = selectedItemsMap[item.order_item_id];
+      if (typeof qty !== "number" || qty < 1 || qty > item.quantity) {
+        return [];
+      }
+      return [{ order_item_id: item.order_item_id, quantity: qty }];
+    },
+  );
+
+  const selectedSubtotalMinor = selectedOrderItems.reduce((sum, item) => {
+    const qty = selectedItemsMap[item.order_item_id];
+    if (typeof qty !== "number" || qty < 1 || qty > item.quantity) {
+      return sum;
+    }
+    return sum + qty * item.unit_price_minor;
+  }, 0);
+
+  const allItemsSelected =
+    selectedOrderItems.length > 0 &&
+    selectedOrderItems.every(
+      (item) => selectedItemsMap[item.order_item_id] === item.quantity,
+    );
 
   function toggleCategory(category: PolicyCategory) {
     setSelectedCategories((prev) =>
@@ -44,6 +79,48 @@ export function CustomerNewRequestPage() {
         ? prev.filter((item) => item !== category)
         : [...prev, category],
     );
+    setRefundValidationError(undefined);
+  }
+
+  function handleOrderChange(nextOrderId: string) {
+    setSelectedOrderId(nextOrderId);
+    setSelectedItemsMap({});
+    setRefundValidationError(undefined);
+  }
+
+  function toggleItemSelection(orderItemId: number, maxQuantity: number) {
+    setSelectedItemsMap((prev) => {
+      const next = { ...prev };
+      if (next[orderItemId] !== undefined) {
+        delete next[orderItemId];
+      } else {
+        next[orderItemId] = Math.min(1, maxQuantity);
+      }
+      return next;
+    });
+    setRefundValidationError(undefined);
+  }
+
+  function updateItemQuantity(orderItemId: number, maxQuantity: number, rawQty: number) {
+    const clamped = Math.max(1, Math.min(maxQuantity, rawQty));
+    setSelectedItemsMap((prev) => ({
+      ...prev,
+      [orderItemId]: clamped,
+    }));
+    setRefundValidationError(undefined);
+  }
+
+  function toggleSelectAllItems() {
+    if (allItemsSelected) {
+      setSelectedItemsMap({});
+    } else {
+      const next: Record<number, number> = {};
+      for (const item of selectedOrderItems) {
+        next[item.order_item_id] = item.quantity;
+      }
+      setSelectedItemsMap(next);
+    }
+    setRefundValidationError(undefined);
   }
 
   async function submitWorkflow() {
@@ -61,7 +138,19 @@ export function CustomerNewRequestPage() {
       return;
     }
 
+    if (isRefundRequest) {
+      if (!selectedOrderId) {
+        setRefundValidationError("Please select an order for your refund request.");
+        return;
+      }
+      if (selectedRefundItems.length === 0) {
+        setRefundValidationError("Please select at least one item to refund.");
+        return;
+      }
+    }
+
     setValidationError(undefined);
+    setRefundValidationError(undefined);
     setSubmitError(null);
 
     const payload: CustomerWorkflowCreateRequest = {
@@ -75,6 +164,9 @@ export function CustomerNewRequestPage() {
     }
     if (selectedCategories.length > 0) {
       payload.requested_policy_categories = selectedCategories;
+    }
+    if (isRefundRequest && selectedRefundItems.length > 0) {
+      payload.selected_refund_items = selectedRefundItems;
     }
 
     try {
@@ -104,8 +196,6 @@ export function CustomerNewRequestPage() {
     event.preventDefault();
     void submitWorkflow();
   }
-
-  const orders = ordersQuery.data?.orders ?? [];
 
   return (
     <Card
@@ -179,7 +269,7 @@ export function CustomerNewRequestPage() {
             className={styles.select}
             value={selectedOrderId}
             disabled={createMutation.isPending}
-            onChange={(e) => setSelectedOrderId(e.target.value)}
+            onChange={(e) => handleOrderChange(e.target.value)}
           >
             <option value="">No specific order</option>
             {orders.map((order) => (
@@ -213,6 +303,104 @@ export function CustomerNewRequestPage() {
             ))}
           </div>
         </fieldset>
+
+        {isRefundRequest ? (
+          <div className={styles.refundItemsPanel}>
+            <div className={styles.refundItemsHeader}>
+              <span className={styles.fieldLabel}>Refund Item Selection</span>
+              {selectedOrderItems.length > 0 ? (
+                <label className={styles.refundItemLabel}>
+                  <input
+                    type="checkbox"
+                    checked={allItemsSelected}
+                    disabled={createMutation.isPending}
+                    onChange={toggleSelectAllItems}
+                  />
+                  <span>Select all items</span>
+                </label>
+              ) : null}
+            </div>
+
+            {!selectedOrderId ? (
+              <p className={styles.refundItemMeta}>
+                Select an order above to choose items for your refund request.
+              </p>
+            ) : selectedOrderItems.length === 0 ? (
+              <p className={styles.refundItemMeta}>
+                No order items are available for this order.
+              </p>
+            ) : (
+              <>
+                {selectedOrderItems.map((item) => {
+                  const selectedQty = selectedItemsMap[item.order_item_id];
+                  const isChecked = selectedQty !== undefined;
+                  const qtyOptions = Array.from(
+                    { length: item.quantity },
+                    (_, idx) => idx + 1,
+                  );
+                  return (
+                    <div key={item.order_item_id} className={styles.refundItemRow}>
+                      <label className={styles.refundItemLabel}>
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          disabled={createMutation.isPending}
+                          onChange={() =>
+                            toggleItemSelection(item.order_item_id, item.quantity)
+                          }
+                        />
+                        <span>{item.product_name}</span>
+                        <span className={styles.refundItemMeta}>
+                          ({formatMinorCurrency(item.unit_price_minor, selectedOrder?.currency ?? "INR")} each · max {item.quantity})
+                        </span>
+                      </label>
+                      {isChecked ? (
+                        <div className={styles.refundItemQty}>
+                          <label htmlFor={`qty-${item.order_item_id}`}>Qty</label>
+                          <select
+                            id={`qty-${item.order_item_id}`}
+                            aria-label={`Quantity for ${item.product_name}`}
+                            className={styles.refundQtySelect}
+                            value={selectedQty}
+                            disabled={createMutation.isPending}
+                            onChange={(e) =>
+                              updateItemQuantity(
+                                item.order_item_id,
+                                item.quantity,
+                                Number(e.target.value),
+                              )
+                            }
+                          >
+                            {qtyOptions.map((qty) => (
+                              <option key={qty} value={qty}>
+                                {qty}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+                <div className={styles.refundSubtotalBar}>
+                  <span>Selected Subtotal (Estimated)</span>
+                  <span>
+                    {formatMinorCurrency(
+                      selectedSubtotalMinor,
+                      selectedOrder?.currency ?? "INR",
+                    )}
+                  </span>
+                </div>
+              </>
+            )}
+
+            {refundValidationError ? (
+              <p className={styles.fieldError} role="alert">
+                {refundValidationError}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
         {createMutation.isPending ? (
           <LoadingState label="Submitting your support request..." />

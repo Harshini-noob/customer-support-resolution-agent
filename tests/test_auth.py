@@ -9,6 +9,7 @@ import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -21,7 +22,13 @@ from app.auth import (
     verify_password,
 )
 from app.core.config import settings
-from app.core.exceptions import AuthConfigurationError, AuthorizationError
+from app.core.exceptions import (
+    AuthConfigurationError,
+    AuthenticationError,
+    AuthorizationError,
+    ResourceNotFoundError,
+    ValidationError,
+)
 from app.db.models import AccountRole, Base, Customer, UserAccount
 from app.db.session import SessionLocal, engine, get_db
 from app.main import app
@@ -492,3 +499,130 @@ def test_database_role_identity_constraint_enforced(db_session: Session) -> None
     with pytest.raises(IntegrityError):
         db_session.flush()
     db_session.rollback()
+
+
+def test_reset_password_updates_hash_preserves_identity_and_logs_safely(
+    db_session: Session,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    old_pw = "OldCustomerPass!123"
+    new_pw = "NewCustomerPass!456"
+    customer, account = _create_customer_and_account(
+        db_session, email="reset.cust@example.com", password=old_pw
+    )
+    original_id = account.id
+    original_customer_id = account.customer_id
+    original_email = account.email
+    original_role = account.role
+    original_active = account.is_active
+    count_before = db_session.scalar(select(func.count(UserAccount.id)))
+
+    service = AuthService(db_session)
+    with caplog.at_level(logging.INFO, logger="app"):
+        updated = service.reset_password(original_id, new_pw)
+
+    assert updated.id == original_id
+    assert updated.customer_id == original_customer_id == customer.id
+    assert updated.email == original_email
+    assert updated.role == original_role == AccountRole.CUSTOMER
+    assert updated.is_active == original_active is True
+    assert db_session.scalar(select(func.count(UserAccount.id))) == count_before
+
+    with pytest.raises(AuthenticationError):
+        service.authenticate_with_password(email=original_email, password=old_pw)
+
+    principal, issued = service.authenticate_with_password(
+        email=original_email, password=new_pw
+    )
+    assert principal.account_id == original_id
+    assert principal.customer_id == original_customer_id
+    assert issued.access_token
+
+    formatter = JsonLogFormatter()
+    formatted_logs = "\n".join(formatter.format(r) for r in caplog.records)
+    assert "auth.password.reset" in formatted_logs
+    assert old_pw not in formatted_logs
+    assert new_pw not in formatted_logs
+    assert updated.password_hash not in formatted_logs
+
+
+def test_reset_password_rejects_invalid_inputs_and_missing_account(
+    db_session: Session,
+) -> None:
+    _, account = _create_customer_and_account(
+        db_session, email="reset.invalid@example.com"
+    )
+    service = AuthService(db_session)
+
+    for bad_id in (0, -5, True):
+        with pytest.raises(ValidationError):
+            service.reset_password(bad_id, "ValidResetPass!123")
+
+    with pytest.raises(ResourceNotFoundError):
+        service.reset_password(99999999, "ValidResetPass!123")
+
+    for bad_pw in ("", "short", "x" * 200):
+        with pytest.raises(ValidationError):
+            service.reset_password(account.id, bad_pw)
+
+
+def test_provision_account_cli_reset_password_and_rollback(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import io
+
+    from scripts import provision_account
+
+    _, account = _create_customer_and_account(
+        db_session, email="cli.reset@example.com", password="InitialCliPass!123"
+    )
+    committed = False
+    rolled_back = False
+
+    class _TrackingSession:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def commit(self) -> None:
+            nonlocal committed
+            committed = True
+            db_session.flush()
+
+        def rollback(self) -> None:
+            nonlocal rolled_back
+            rolled_back = True
+
+        def __getattr__(self, name: str):
+            return getattr(db_session, name)
+
+    monkeypatch.setattr(provision_account, "SessionLocal", _TrackingSession)
+
+    # Rejects plaintext password via CLI flag
+    with pytest.raises(SystemExit):
+        provision_account.main(
+            ["reset-password", "--account-id", str(account.id), "--password", "BadFlag!123"]
+        )
+
+    # Valid reset via stdin commits and updates password
+    monkeypatch.setattr("sys.stdin", io.StringIO("UpdatedCliPass!456\n"))
+    rc = provision_account.main(
+        ["reset-password", "--account-id", str(account.id), "--password-stdin"]
+    )
+    assert rc == 0
+    assert committed is True
+    assert rolled_back is False
+    assert verify_password("UpdatedCliPass!456", account.password_hash)
+
+    # Failure (nonexistent account) triggers rollback
+    committed = False
+    monkeypatch.setattr("sys.stdin", io.StringIO("UpdatedCliPass!789\n"))
+    rc_fail = provision_account.main(
+        ["reset-password", "--account-id", "99999999", "--password-stdin"]
+    )
+    assert rc_fail == 1
+    assert committed is False
+    assert rolled_back is True

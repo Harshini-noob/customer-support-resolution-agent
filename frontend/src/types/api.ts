@@ -48,6 +48,13 @@ export interface CustomerProfile {
   created_at: string;
 }
 
+export interface CustomerOrderItem {
+  order_item_id: number;
+  product_name: string;
+  quantity: number;
+  unit_price_minor: number;
+}
+
 export interface CustomerOrderSummary {
   order_id: number;
   status: string;
@@ -55,6 +62,7 @@ export interface CustomerOrderSummary {
   total_amount_minor: number;
   delivered_at: string | null;
   created_at: string;
+  items?: CustomerOrderItem[];
 }
 
 export interface CustomerOrdersListResponse {
@@ -85,9 +93,15 @@ export type PolicyCategory =
   | "cancellation"
   | "warranty";
 
+export interface RefundItemRequest {
+  order_item_id: number;
+  quantity: number;
+}
+
 export interface CustomerWorkflowCreateRequest {
   customer_request: string;
   order_id?: number;
+  selected_refund_items?: RefundItemRequest[];
   requested_policy_categories?: PolicyCategory[];
 }
 

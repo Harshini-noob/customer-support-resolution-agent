@@ -18,6 +18,7 @@ from app.agents.policy_agent_schemas import (
     PolicyCitation,
     PolicyEligibilityInterpretation,
     PolicyRetrievalAudit,
+    PolicyRetrievalSnapshot,
 )
 from app.db.models.enums import PolicyCategory
 from app.llm.base import LLMProvider
@@ -152,17 +153,26 @@ class PolicyAgent:
     @staticmethod
     def _collect_investigation_facts(request: PolicyAgentRequest) -> list[str]:
         facts: list[str] = []
-        if request.investigation_summary and request.investigation_summary.strip():
-            facts.append(request.investigation_summary.strip())
+        seen_keys: set[str] = set()
+
+        def _add_fact(raw: str | None) -> None:
+            if not raw:
+                return
+            cleaned = raw.strip()
+            if not cleaned:
+                return
+            norm_key = " ".join(cleaned.rstrip(".").split()).lower()
+            if norm_key not in seen_keys:
+                seen_keys.add(norm_key)
+                facts.append(cleaned)
+
+        _add_fact(request.investigation_summary)
         if request.investigation_result is not None:
-            if request.investigation_result.investigation_summary.strip():
-                facts.append(request.investigation_result.investigation_summary.strip())
+            _add_fact(request.investigation_result.investigation_summary)
             for fact in request.investigation_result.verified_facts:
-                if fact.strip() and fact not in facts:
-                    facts.append(fact.strip())
+                _add_fact(fact)
         for fact in request.verified_facts:
-            if fact.strip() and fact not in facts:
-                facts.append(fact.strip())
+            _add_fact(fact)
         return facts
 
     @staticmethod
@@ -324,8 +334,9 @@ class PolicyAgent:
             f"INVESTIGATION FACTS (customer/order context only, NOT policy evidence):\n"
             f"{facts_block}\n\n"
             f"RETRIEVED PUBLISHED POLICY EVIDENCE:\n{evidence_text}\n\n"
-            "Produce a structured JSON assessment grounded strictly in the retrieved "
-            "policy chunks above."
+            "Produce a concise JSON assessment grounded strictly in the retrieved policy chunks above: "
+            "keep explanation to 1-2 sentences, use brief phrases in relevant_conditions and supporting_evidence, "
+            "and quote only the shortest exact supporting sentence in citations[].supporting_text."
         )
 
     @staticmethod
@@ -480,7 +491,13 @@ class PolicyAgent:
 
         return None, None
 
-    async def run(self, request: PolicyAgentRequest) -> PolicyAgentResult:
+    async def run(
+        self,
+        request: PolicyAgentRequest,
+        *,
+        cached_retrieval: PolicyRetrievalSnapshot | None = None,
+        retrieval_collector: dict[str, PolicyRetrievalSnapshot] | None = None,
+    ) -> PolicyAgentResult:
         """Retrieve published policy evidence and produce a citation-verified assessment."""
         if not isinstance(request, PolicyAgentRequest):
             return PolicyAgentResult(
@@ -493,12 +510,34 @@ class PolicyAgent:
             )
 
         facts = self._collect_investigation_facts(request)
-        (
-            retrieved_by_chunk_id,
-            audits,
-            any_unavailable,
-            limit_reached,
-        ) = self._retrieve_evidence(request, facts)
+        if (
+            cached_retrieval is not None
+            and isinstance(cached_retrieval, PolicyRetrievalSnapshot)
+            and cached_retrieval.evidence_items
+        ):
+            retrieved_by_chunk_id = {
+                item.chunk_id: item for item in cached_retrieval.evidence_items
+            }
+            audits = list(cached_retrieval.retrieval_audits)
+            any_unavailable = False
+            limit_reached = cached_retrieval.limit_reached
+        else:
+            (
+                retrieved_by_chunk_id,
+                audits,
+                any_unavailable,
+                limit_reached,
+            ) = self._retrieve_evidence(request, facts)
+            if (
+                not any_unavailable
+                and retrieved_by_chunk_id
+                and retrieval_collector is not None
+            ):
+                retrieval_collector["snapshot"] = PolicyRetrievalSnapshot(
+                    evidence_items=list(retrieved_by_chunk_id.values()),
+                    retrieval_audits=audits,
+                    limit_reached=limit_reached,
+                )
 
         if not retrieved_by_chunk_id:
             if any_unavailable:
@@ -555,6 +594,7 @@ class PolicyAgent:
             temperature=self._config.temperature,
             max_tokens=self._config.max_tokens,
             timeout_seconds=self._config.timeout_seconds,
+            keep_alive=self._config.keep_alive,
         )
 
         try:

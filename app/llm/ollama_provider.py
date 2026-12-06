@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 from collections.abc import Sequence
 from time import perf_counter
 from typing import Any, TypeVar
+from urllib.parse import urlparse
 
 import httpx
 from pydantic import BaseModel
@@ -36,6 +38,20 @@ from app.llm.structured import (
 logger = logging.getLogger(__name__)
 
 SchemaT = TypeVar("SchemaT", bound=BaseModel)
+
+
+def is_loopback_url(base_url: str) -> bool:
+    """Return True when base_url targets a local loopback host (localhost, 127.0.0.1, ::1)."""
+    hostname = urlparse(base_url).hostname
+    if not hostname:
+        return False
+    normalized = hostname.strip().lower()
+    if normalized == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(normalized).is_loopback
+    except ValueError:
+        return False
 
 
 class OllamaLLMProvider:
@@ -148,6 +164,8 @@ class OllamaLLMProvider:
             "stream": False,
             "options": options,
         }
+        if cfg.keep_alive is not None:
+            payload["keep_alive"] = cfg.keep_alive
         if request.tools:
             payload["tools"] = [
                 {
@@ -176,7 +194,8 @@ class OllamaLLMProvider:
         if self._http_client is not None:
             return await self._http_client.post(endpoint, json=payload, timeout=timeout)
 
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        trust_env = not is_loopback_url(self._base_url)
+        async with httpx.AsyncClient(timeout=timeout, trust_env=trust_env) as client:
             return await client.post(endpoint, json=payload)
 
     def _parse_response(self, response: httpx.Response) -> LLMResponse:

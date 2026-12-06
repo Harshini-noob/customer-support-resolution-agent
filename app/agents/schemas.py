@@ -82,6 +82,7 @@ class InvestigationAgentRequest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     customer_request: str = Field(min_length=1, max_length=2000)
+    order_id: int | None = Field(default=None, gt=0)
     conversation_history: list[LLMMessage] = Field(default_factory=list, max_length=20)
 
     @field_validator("customer_request")

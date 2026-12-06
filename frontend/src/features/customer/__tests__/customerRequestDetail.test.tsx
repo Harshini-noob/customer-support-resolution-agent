@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -8,7 +8,10 @@ import { PublicLayout } from "@/app/layouts/PublicLayout";
 import { AuthProvider } from "@/features/auth/AuthContext";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { ProtectedRouteBoundary } from "@/features/auth/ProtectedRouteBoundary";
-import { CustomerRequestDetailPage } from "@/features/customer/CustomerRequestDetailPage";
+import {
+  buildWorkflowStages,
+  CustomerRequestDetailPage,
+} from "@/features/customer/CustomerRequestDetailPage";
 import type {
   AuthenticatedAccount,
   CustomerWorkflowDetail,
@@ -322,5 +325,177 @@ describe("Customer Workflow Detail and Progress Page", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ["customer", 100, "workflows"],
     });
+  });
+
+  it("maps escalated, completed, failed, needs_information, and running workflow stages accurately", () => {
+    const baseDetail: CustomerWorkflowDetail = {
+      thread_id: "thr_stage_test",
+      customer_request: "Return request",
+      current_stage: "investigation",
+      workflow_status: "running",
+      resumed: false,
+      needs_information: false,
+      started_at: "2026-12-06T12:00:00Z",
+      updated_at: "2026-12-06T12:01:00Z",
+      investigation_summary: null,
+      verified_facts: [],
+      evidence_references: [],
+      supporting_citations: [],
+      proposed_resolution: null,
+      verification_status: null,
+      escalation_reason: null,
+    };
+
+    // 1. Escalated workflow (the previous failure mode)
+    const escalatedStages = buildWorkflowStages({
+      ...baseDetail,
+      workflow_status: "escalated",
+      current_stage: "escalation",
+      escalation_reason: "Please clarify which order item you want to return.",
+    });
+    expect(escalatedStages.some((s) => s.state === "active")).toBe(false);
+    expect(escalatedStages.find((s) => s.key === "investigation")?.state).toBe("upcoming");
+    expect(escalatedStages.find((s) => s.key === "escalation")).toEqual({
+      key: "escalation",
+      label: "Escalation",
+      state: "escalated",
+    });
+
+    // 2. Completed workflow (verified)
+    const completedVerified = buildWorkflowStages({
+      ...baseDetail,
+      workflow_status: "completed",
+      current_stage: "completed",
+      verification_status: "succeeded",
+    });
+    expect(completedVerified.every((s) => s.state === "done")).toBe(true);
+
+    // 2b. Completed workflow (informational / no verification required)
+    const completedInfo = buildWorkflowStages({
+      ...baseDetail,
+      workflow_status: "completed",
+      current_stage: "completed",
+      verification_status: null,
+    });
+    expect(completedInfo.slice(0, 3).every((s) => s.state === "done")).toBe(true);
+    expect(completedInfo.slice(3).every((s) => s.state === "skipped")).toBe(true);
+
+    // 3. Failed workflow at policy stage and at terminal failed stage
+    const failedAtPolicy = buildWorkflowStages({
+      ...baseDetail,
+      workflow_status: "failed",
+      current_stage: "policy",
+      investigation_summary: "Verified order.",
+    });
+    expect(failedAtPolicy.some((s) => s.state === "active")).toBe(false);
+    expect(failedAtPolicy.find((s) => s.key === "investigation")?.state).toBe("done");
+    expect(failedAtPolicy.find((s) => s.key === "policy")?.state).toBe("failed");
+    expect(failedAtPolicy.find((s) => s.key === "resolution")?.state).toBe("upcoming");
+
+    const failedTerminal = buildWorkflowStages({
+      ...baseDetail,
+      workflow_status: "failed",
+      current_stage: "failed",
+      investigation_summary: "Verified order.",
+    });
+    expect(failedTerminal.some((s) => s.state === "active")).toBe(false);
+    expect(failedTerminal.find((s) => s.key === "investigation")?.state).toBe("done");
+    expect(failedTerminal.find((s) => s.key === "failed")?.state).toBe("failed");
+
+    // 4. Needs information workflow
+    const needsInfoStages = buildWorkflowStages({
+      ...baseDetail,
+      workflow_status: "needs_information",
+      current_stage: "investigation",
+      needs_information: true,
+    });
+    expect(needsInfoStages.some((s) => s.state === "active")).toBe(false);
+    expect(needsInfoStages.find((s) => s.key === "investigation")?.state).toBe("needs_input");
+
+    // 5. Normal running workflows at investigation, policy, and resolution stages
+    const runningInv = buildWorkflowStages({
+      ...baseDetail,
+      workflow_status: "running",
+      current_stage: "investigation",
+    });
+    expect(runningInv[0]?.state).toBe("active");
+    expect(runningInv.slice(1).every((s) => s.state === "upcoming")).toBe(true);
+
+    const runningPolicy = buildWorkflowStages({
+      ...baseDetail,
+      workflow_status: "running",
+      current_stage: "policy",
+    });
+    expect(runningPolicy[0]?.state).toBe("done");
+    expect(runningPolicy[1]?.state).toBe("active");
+    expect(runningPolicy.slice(2).every((s) => s.state === "upcoming")).toBe(true);
+
+    const runningResolution = buildWorkflowStages({
+      ...baseDetail,
+      workflow_status: "running",
+      current_stage: "resolution",
+    });
+    expect(runningResolution[0]?.state).toBe("done");
+    expect(runningResolution[1]?.state).toBe("done");
+    expect(runningResolution[2]?.state).toBe("active");
+    expect(runningResolution.slice(3).every((s) => s.state === "upcoming")).toBe(true);
+  });
+
+  it("never renders Investigation as In Progress for an escalated workflow", async () => {
+    const account = makeCustomerAccount();
+    const loginPayload: LoginResponse = {
+      access_token: "token-esc-1",
+      token_type: "bearer",
+      expires_in: 1800,
+      expires_at: "2026-12-06T18:00:00Z",
+      account,
+    };
+    const escalatedDetail: CustomerWorkflowDetail = {
+      thread_id: "thr_esc_reg_1",
+      customer_request: "I received the product and would like to return it and request a refund.",
+      current_stage: "escalation",
+      workflow_status: "escalated",
+      resumed: false,
+      needs_information: false,
+      started_at: "2026-12-06T12:02:04Z",
+      updated_at: "2026-12-06T12:02:51Z",
+      investigation_summary: null,
+      verified_facts: [],
+      evidence_references: [],
+      supporting_citations: [],
+      proposed_resolution: null,
+      verification_status: null,
+      escalation_reason: "Please share your order ID so we can verify eligibility.",
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
+      if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
+      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/customer/workflows")) return jsonResponse({ items: [], total: 0 }, 200);
+      if (url.endsWith("/api/v1/customer/workflows/thr_esc_reg_1")) {
+        return jsonResponse(escalatedDetail, 200);
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const user = userEvent.setup();
+    const { router } = renderDetailApp();
+
+    await user.type(screen.getByLabelText("Email address"), "aarav@example.com");
+    await user.type(screen.getByLabelText("Password"), "ValidPass!123");
+    await user.click(screen.getByRole("button", { name: "Sign In" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/customer"));
+
+    await router.navigate("/customer/requests/thr_esc_reg_1");
+    const progressList = await screen.findByRole("list", { name: "Workflow progress" });
+    const listQueries = within(progressList);
+
+    expect(listQueries.queryByText("In Progress")).not.toBeInTheDocument();
+    expect(listQueries.getByText("Escalation")).toBeInTheDocument();
+    expect(listQueries.getByText("Escalated")).toBeInTheDocument();
+    expect(
+      screen.getByText("Please share your order ID so we can verify eligibility."),
+    ).toBeInTheDocument();
   });
 });

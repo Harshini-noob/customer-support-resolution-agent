@@ -175,7 +175,7 @@ def test_ollama_768_reembedding_and_retrieval_integration(
         encoding="utf-8",
     )
 
-    def _fake_ollama_post(url, *, json, timeout):
+    def _fake_ollama_post(url, *, json, timeout, **_kwargs):
         inputs = json["input"]
         vecs = []
         for idx, text_val in enumerate(inputs):

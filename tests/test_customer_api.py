@@ -28,7 +28,7 @@ from app.agents import (
 from app.api.dependencies.workflows import get_support_workflow_service
 from app.auth import AuthService, create_access_token
 from app.core.config import settings
-from app.db.models import AccountRole, Base, Customer, Order, OrderStatus
+from app.db.models import AccountRole, Base, Customer, Order, OrderItem, OrderStatus
 from app.db.session import SessionLocal, engine, get_db
 from app.main import app
 from app.services.audit_service import AuditService
@@ -262,6 +262,23 @@ def api_env(db_session: Session):
     db_session.add_all([order_a1, order_a2, order_b1])
     db_session.flush()
 
+    item_a1 = OrderItem(
+        order_id=order_a1.id,
+        product_id="SKU-API-A1",
+        product_name="Alpha Wireless Headphones",
+        quantity=2,
+        unit_price_minor=6000,
+    )
+    item_b1 = OrderItem(
+        order_id=order_b1.id,
+        product_id="SKU-API-B1",
+        product_name="Beta Mechanical Keyboard",
+        quantity=1,
+        unit_price_minor=9900,
+    )
+    db_session.add_all([item_a1, item_b1])
+    db_session.flush()
+
     acc_a = auth_svc.provision_customer_account(
         email="alpha.api@example.com",
         password="AlphaPassword!123",
@@ -351,12 +368,29 @@ def test_customer_profile_and_scoped_orders(api_env: dict) -> None:
     orders_a = client.get("/api/v1/customer/orders?limit=1&offset=0", headers=headers_a)
     assert orders_a.status_code == 200
     assert len(orders_a.json()["orders"]) == 1
-    assert orders_a.json()["orders"][0]["order_id"] == api_env["order_a1"].id
+    first_order = orders_a.json()["orders"][0]
+    assert first_order["order_id"] == api_env["order_a1"].id
+    assert len(first_order["items"]) == 1
+    assert set(first_order["items"][0].keys()) == {
+        "order_item_id",
+        "product_name",
+        "quantity",
+        "unit_price_minor",
+    }
+    assert first_order["items"][0]["product_name"] == "Alpha Wireless Headphones"
+    assert first_order["items"][0]["quantity"] == 2
+    assert first_order["items"][0]["unit_price_minor"] == 6000
 
     all_orders_a = client.get("/api/v1/customer/orders", headers=headers_a)
     ids_a = {o["order_id"] for o in all_orders_a.json()["orders"]}
     assert ids_a == {api_env["order_a1"].id, api_env["order_a2"].id}
     assert api_env["order_b1"].id not in ids_a
+    item_names_a = {
+        i["product_name"]
+        for o in all_orders_a.json()["orders"]
+        for i in o["items"]
+    }
+    assert "Beta Mechanical Keyboard" not in item_names_a
 
     all_orders_b = client.get("/api/v1/customer/orders", headers=headers_b)
     ids_b = {o["order_id"] for o in all_orders_b.json()["orders"]}

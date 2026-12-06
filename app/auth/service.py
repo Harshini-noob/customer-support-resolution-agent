@@ -233,3 +233,27 @@ class AuthService:
             reviewer_role=reviewer_role.strip() or "support_supervisor",
         )
         return self.accounts.add(account)
+
+    def reset_password(
+        self,
+        account_id: int,
+        new_password: str,
+    ) -> UserAccount:
+        """Reset password_hash for an existing account using Argon2id without altering identity."""
+        if isinstance(account_id, bool) or not isinstance(account_id, int) or account_id <= 0:
+            raise ValidationError("account_id must be a positive integer.")
+
+        account = self.accounts.get_by_id(account_id)
+        if account is None:
+            raise ResourceNotFoundError("UserAccount", account_id)
+
+        account.password_hash = hash_password(new_password)
+        self.session.flush()
+        log_event(
+            logger,
+            logging.INFO,
+            "auth.password.reset",
+            "Reset password hash for existing account.",
+            attributes={"account_id": account.id, "role": account.role.value},
+        )
+        return account

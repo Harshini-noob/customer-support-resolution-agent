@@ -16,6 +16,7 @@ from app.agents.policy_agent_schemas import (
     PolicyAgentRequest,
     PolicyAgentResult,
     PolicyAgentStatus,
+    PolicyRetrievalSnapshot,
 )
 from app.agents.resolution_agent import ResolutionAgent
 from app.agents.resolution_agent_schemas import (
@@ -71,6 +72,30 @@ _RETRYABLE_POLICY_ERRORS = frozenset(
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def _compute_policy_retrieval_binding_key(
+    *,
+    thread_id: str,
+    customer_request: str,
+    investigation_result: dict[str, Any],
+    requested_categories: list[str],
+) -> str:
+    import hashlib
+    import json
+
+    canonical = json.dumps(
+        {
+            "thread_id": thread_id,
+            "customer_request": customer_request,
+            "investigation_result": investigation_result,
+            "requested_policy_categories": requested_categories,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _extract_trusted_context(
@@ -159,7 +184,10 @@ class SupportWorkflowNodes:
                 get_metrics().record_workflow_retry("investigation")
             t0 = perf_counter()
             result = await self._investigation_agent.run(
-                InvestigationAgentRequest(customer_request=state["customer_request"]),
+                InvestigationAgentRequest(
+                    customer_request=state["customer_request"],
+                    order_id=state.get("order_id"),
+                ),
                 context=context,
             )
             inv_dur = perf_counter() - t0
@@ -253,9 +281,38 @@ class SupportWorkflowNodes:
             }
 
         inv_result = InvestigationAgentResult.model_validate(raw_inv)
-        requested_cats = [
-            PolicyCategory(c) for c in state.get("requested_policy_categories", [])
-        ]
+        raw_requested_cats = list(state.get("requested_policy_categories", []))
+        requested_cats = [PolicyCategory(c) for c in raw_requested_cats]
+        binding_key = _compute_policy_retrieval_binding_key(
+            thread_id=str(state.get("thread_id", "")),
+            customer_request=state["customer_request"],
+            investigation_result=raw_inv,
+            requested_categories=raw_requested_cats,
+        )
+
+        prev_pol = state.get("policy_result") or {}
+        prev_err_code = (
+            (prev_pol.get("error") or {}).get("code")
+            if isinstance(prev_pol, dict)
+            else None
+        )
+        raw_cache = state.get("cached_policy_retrieval")
+        reusable_snapshot: PolicyRetrievalSnapshot | None = None
+        if (
+            attempts > 1
+            and prev_err_code == PolicyAgentErrorCode.PROVIDER_UNAVAILABLE.value
+            and isinstance(raw_cache, dict)
+            and raw_cache.get("binding_key") == binding_key
+            and isinstance(raw_cache.get("snapshot"), dict)
+        ):
+            try:
+                candidate = PolicyRetrievalSnapshot.model_validate(raw_cache["snapshot"])
+                if candidate.evidence_items:
+                    reusable_snapshot = candidate
+            except Exception:
+                reusable_snapshot = None
+
+        retrieval_collector: dict[str, PolicyRetrievalSnapshot] = {}
         _node_logger = logging.getLogger(__name__)
         with start_span("policy_node", attributes={"node.attempt": attempts}) as span:
             log_event(
@@ -268,13 +325,19 @@ class SupportWorkflowNodes:
             if attempts > 1:
                 get_metrics().record_workflow_retry("policy")
             t0 = perf_counter()
-            pol_result = await self._policy_agent.run(
-                PolicyAgentRequest(
-                    customer_request=state["customer_request"],
-                    investigation_result=inv_result,
-                    requested_categories=requested_cats,
-                )
+            pol_req = PolicyAgentRequest(
+                customer_request=state["customer_request"],
+                investigation_result=inv_result,
+                requested_categories=requested_cats,
             )
+            if isinstance(self._policy_agent, PolicyAgent):
+                pol_result = await self._policy_agent.run(
+                    pol_req,
+                    cached_retrieval=reusable_snapshot,
+                    retrieval_collector=retrieval_collector,
+                )
+            else:
+                pol_result = await self._policy_agent.run(pol_req)
             pol_dur = perf_counter() - t0
             get_metrics().record_agent_execution(
                 agent="policy",
@@ -313,8 +376,21 @@ class SupportWorkflowNodes:
                 ).model_dump(mode="json")
             )
 
+        next_cached_retrieval: dict[str, Any] | None = None
+        if (
+            pol_result.error is not None
+            and pol_result.error.code == PolicyAgentErrorCode.PROVIDER_UNAVAILABLE
+        ):
+            snapshot_to_keep = retrieval_collector.get("snapshot") or reusable_snapshot
+            if snapshot_to_keep is not None and snapshot_to_keep.evidence_items:
+                next_cached_retrieval = {
+                    "binding_key": binding_key,
+                    "snapshot": snapshot_to_keep.model_dump(mode="json"),
+                }
+
         return {
             "policy_result": pol_result.model_dump(mode="json"),
+            "cached_policy_retrieval": next_cached_retrieval,
             "current_stage": WorkflowStage.POLICY.value,
             "workflow_status": WorkflowStatus.RUNNING.value,
             "policy_attempts": attempts,
@@ -474,24 +550,65 @@ class SupportWorkflowNodes:
             },
         }
 
+    _DEFAULT_ESCALATION_REASON = "Workflow escalated for human review."
+
+    @staticmethod
+    def _clean_text(value: Any) -> str | None:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            if cleaned:
+                return cleaned
+        return None
+
+    @classmethod
+    def _select_escalation_reason(cls, state: SupportWorkflowState) -> str:
+        """Select a safe, specific customer-facing escalation reason without leaking internal errors."""
+        existing = cls._clean_text(state.get("escalation_reason"))
+        if existing and existing != cls._DEFAULT_ESCALATION_REASON:
+            return existing
+
+        raw_pol = state.get("policy_result")
+        if isinstance(raw_pol, dict):
+            pol_status = raw_pol.get("status")
+            uncertainty = cls._clean_text(raw_pol.get("uncertainty_explanation"))
+            if pol_status == PolicyAgentStatus.CONFLICTING_EVIDENCE.value:
+                return uncertainty or "Conflicting policy evidence requires human review."
+            if pol_status == PolicyAgentStatus.UNDETERMINED.value:
+                return uncertainty or "Policy eligibility could not be determined and requires human review."
+            if pol_status == PolicyAgentStatus.NO_RELEVANT_EVIDENCE.value:
+                return uncertainty or "No relevant policy evidence was found; human review is required."
+            if pol_status in (
+                PolicyAgentStatus.FAILED.value,
+                PolicyAgentStatus.RETRIEVAL_UNAVAILABLE.value,
+            ):
+                return "Policy evaluation could not be completed and has been escalated for human review."
+
+        raw_inv = state.get("investigation_result")
+        if isinstance(raw_inv, dict):
+            inv_status = raw_inv.get("status")
+            customer_msg = cls._clean_text(raw_inv.get("customer_facing_response"))
+            if inv_status == AgentStatus.NEEDS_CLARIFICATION.value:
+                return customer_msg or "Investigation requires additional customer information."
+            if inv_status == AgentStatus.PARTIAL.value:
+                return "Investigation could not be completed and requires human review."
+            if inv_status == AgentStatus.FAILED.value:
+                return "Investigation could not be completed due to a technical issue and has been escalated for human review."
+            if inv_status == AgentStatus.MAX_ROUNDS_REACHED.value:
+                return (
+                    customer_msg
+                    or "Investigation reached the maximum number of steps and requires human specialist escalation."
+                )
+            if inv_status == AgentStatus.ESCALATED.value or raw_inv.get("needs_escalation"):
+                return "Investigation requires human specialist escalation."
+
+        return cls._DEFAULT_ESCALATION_REASON
+
     async def escalation_node(
         self, state: SupportWorkflowState, config: RunnableConfig
     ) -> dict[str, Any]:
         """Finalize workflow in an explicit ESCALATED state."""
         seq = [*state.get("node_sequence", []), "escalation_node"]
-        reason = state.get("escalation_reason")
-        if not reason:
-            raw_pol = state.get("policy_result")
-            raw_inv = state.get("investigation_result")
-            if raw_pol and raw_pol.get("status") == PolicyAgentStatus.CONFLICTING_EVIDENCE.value:
-                reason = "Conflicting policy evidence requires human review."
-            elif raw_inv and raw_inv.get("needs_escalation"):
-                reason = (
-                    (raw_inv.get("error") or {}).get("message")
-                    or "Investigation requires human specialist escalation."
-                )
-            else:
-                reason = "Workflow escalated for human review."
+        reason = self._select_escalation_reason(state)
 
         now = _now_iso()
         return {
