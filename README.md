@@ -4,31 +4,41 @@
 
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)
-![LangGraph](https://img.shields.io/badge/LangGraph-Stateful_Orchestration-1C3C3C)
+![LangGraph](https://img.shields.io/badge/LangGraph-0.3+-1C3C3C)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL_16-pgvector-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React_19-TypeScript-61DAFB?logo=react&logoColor=black)
 
 An AI-powered customer-support resolution platform that investigates customer issues, retrieves company policies, proposes evidence-backed resolutions, and executes approved actions through controlled workflows.
 
-ResolveAI goes beyond generating support responses. It manages the complete resolution lifecycle—from customer investigation and semantic policy grounding to deterministic business validation, risk-gated human approval, idempotent execution, outcome verification, and durable ledger reconciliation.
+---
+
+## 1. Problem Statement
+
+Ordinary support chatbots and basic RAG demos break down on consequential customer operations:
+
+- **Fragmented context:** Order status, delivery timestamps, prior returns, and payment captures live across separate relational tables.
+- **Policy hallucination:** LLMs miscalculate return windows, ignore prerequisites, or invent policy clauses without verbatim grounding.
+- **Unsafe financial math:** Letting a language model compute refund amounts or eligibility introduces over-refund and compliance risk.
+- **Uncontrolled side effects:** Executing refunds or returns without risk gating, human approval, one-time authorization, and idempotency can double-charge or mutate state on uncertain outcomes.
+- **Missing auditability:** Without append-only audit trails and durable ledger reconciliation, engineers cannot trace decisions or verify settlement.
 
 ---
 
-## Problem
+## 2. Solution Overview
 
-Traditional support automation and naive RAG chatbots break down on consequential customer operations:
+ResolveAI manages the complete resolution lifecycle rather than stopping at text generation:
 
-- **Fragmented customer and order context:** Order status, delivery timestamps, prior returns, and payment captures live across separate records.
-- **Policy interpretation errors:** LLMs miscalculate return windows, ignore mandatory prerequisites, or fabricate policy citations.
-- **Unsupported refund decisions:** Letting a model calculate refund amounts or override business rules introduces financial risk.
-- **Uncontrolled execution:** Consequential actions (refunds, returns) require explicit authorization, idempotency, and human oversight.
-- **Lack of auditability:** Without append-only audit trails and durable reconciliation, teams cannot trace why a decision was made or whether a payment settled.
+1. **Investigate** customer, order, delivery, return, and payment records via customer-scoped tools.
+2. **Ground** decisions in published policy chunks retrieved with PostgreSQL + `pgvector`, combined with deterministic eligibility and balance checks.
+3. **Propose** a structured, non-executed resolution (`approved=False`, `executed=False`).
+4. **Assess risk** deterministically (`LOW` / `MEDIUM` / `HIGH`) and pause for **human reviewer approval** when required.
+5. **Execute** via idempotent mock gateways using a single-use authorization, **verify** the outcome, and **reconcile** confirmed refunds into PostgreSQL.
+
+> **Core Principle:** **LLMs interpret and propose; deterministic services validate and enforce; authorized workflows execute.**
 
 ---
 
-## Solution
-
-ResolveAI orchestrates specialist agents and deterministic services inside a stateful **LangGraph** workflow:
+## 3. Architecture & Workflow
 
 ```mermaid
 flowchart LR
@@ -43,117 +53,85 @@ flowchart LR
     H -->|Confirmed| I[Refund Reconciliation]
 ```
 
-> **Core Architectural Principle:**  
-> **LLMs interpret and propose; deterministic services validate and enforce; authorized workflows execute.**
-
 ---
 
-## Key Features
+## 4. Specialist Agents
 
-- **Customer & Order Investigation:** Bounded tool-calling agent gathers verified customer, order, delivery, return, and payment facts.
-- **Policy Ingestion & Semantic Retrieval:** Markdown policy ingestion, section-aware chunking, and dense vector search using **PostgreSQL + pgvector** (`nomic-embed-text`).
-- **Evidence-Backed Policy Assessment:** Strict verbatim citation validation rejects ungrounded or fabricated policy references and fails closed.
-- **Deterministic Business Validation:** `ReturnEligibilityService`, `PaymentService`, and `RefundCalculationService` enforce 30-day return windows, active/completed return checks, and integer minor-unit FIFO refund calculations.
-- **Hybrid Deterministic Fast Paths:** Straightforward return/refund evaluations and proposals bypass redundant LLM calls while preserving Section 3 special-circumstances escalation to human review.
-- **LangGraph Orchestration & Checkpointing:** Stateful graph execution with SQLite checkpoint persistence and human-approval interrupt/resume.
-- **Risk-Based Approval & One-Time Authorization:** Deterministic `RiskAssessmentService` (`LOW` / `MEDIUM` / `HIGH`) gates execution; `HumanApprovalService` issues single-use `ExecutionAuthorization` bound to a SHA-256 proposal fingerprint.
-- **Idempotent Execution & Reconciliation:** Simulated payment/shipping gateways enforce idempotency keys; `RefundReconciliationService` atomically writes durable `RefundTransaction` ledger rows and updates `Payment.refunded_amount_minor`.
-- **Append-Only Audit Trail & Observability:** Immutable `AuditEvent` records paired with OpenTelemetry spans, Prometheus metrics, and Grafana dashboards.
-- **Full-Stack Portals:** React 19 + TypeScript **Customer Portal** and **Reviewer Workspace**.
-
----
-
-## Architecture
-
-| Component | Responsibility |
+| Agent | Responsibilities |
 | :--- | :--- |
-| **Investigation Agent** | Uses an allowlisted read-only tool (`investigate_customer`) to gather verified order, delivery, return, and payment facts for the authenticated customer. |
-| **Policy Agent** | Retrieves published policy chunks via `retrieve_policy_evidence`, applies deterministic eligibility/refund verification (`POL-RET-001`, `POL-REF-001`), preserves Section 3 special-circumstances review, and validates verbatim citations. |
-| **Resolution Agent** | Produces proposal-only resolutions (`approved=False`, `executed=False`), using a deterministic refund fast path for unambiguous eligible refunds or falling back to structured LLM reasoning for semantic/ambiguous cases. |
-| **Business Service Layer** | Deterministic, read-only and transactional services (`ReturnEligibilityService`, `PaymentService`, `RefundCalculationService`, `RiskAssessmentService`, `AuditService`) enforcing rules independently of LLM output. |
-| **Tool Registry** | Enforces per-agent tool allowlists, Pydantic input/output schemas, and server-side `TrustedCustomerContext` injection. |
-| **LangGraph Workflow** | Orchestrates nodes, retry routing, escalation routing, and human-approval interrupts backed by SQLite checkpoints. |
-| **Human Approval Service** | Persists `ApprovalRequest` records atomically with `approval_requested` audit events, enforces reviewer separation of duties and expiry, and consumes approvals once. |
-| **Safe Execution Service** | Revalidates proposal fingerprints and `RefundCalculationService` immediately before calling external gateways; separates pre-gateway and post-gateway DB transactions. |
-| **Refund Reconciliation Service** | Reconciles confirmed `SUCCEEDED` provider outcomes into `RefundTransaction` and `Payment.refunded_amount_minor` inside a row-locked atomic transaction. |
+| **Investigation Agent** | Bounded tool-calling agent (`investigate_customer`) that gathers verified order, delivery, return, and payment facts for the authenticated customer. |
+| **Policy Agent** | Retrieves published policy chunks (`retrieve_policy_evidence`), evaluates `POL-RET-001` and `POL-REF-001` deterministically when trusted context is complete, preserves Section 3 special-circumstances review, and validates verbatim citations. |
+| **Resolution Agent** | Produces proposal-only `ResolutionProposal` records. Uses a deterministic refund fast path for unambiguous eligible refunds and falls back to structured LLM output for semantic or ambiguous cases. |
 
 ---
 
-## Engineering Highlights
+## 5. Key Engineering Features
 
-1. **Server-Side Identity Enforcement:** `TrustedCustomerContext` and `TrustedReviewerContext` are derived from authenticated JWTs on the server—never accepted from request bodies or LLM tool arguments.
-2. **Customer-Scoped Repository Access:** Repository queries filter by `customer_id` at the data-access layer to prevent cross-customer data leakage.
-3. **Strict Verbatim Citation Validation:** Every LLM policy citation must match an actually retrieved `chunk_id`, `policy_id`, `version`, `section`, and verbatim substring; ungrounded citations fail closed to `UNDETERMINED`.
-4. **Integer Minor-Unit Accounting:** All monetary calculations (`amount_minor`, `refunded_amount_minor`, FIFO allocations) use integer minor units (e.g., paise/cents) to avoid floating-point rounding bugs.
-5. **Canonical Proposal Fingerprinting:** A SHA-256 fingerprint binds `(customer_id, workflow_id, resolution_type, proposed_action, amount_minor, currency, policy_ids, policy_versions)` across approval and execution.
-6. **One-Time Execution Authorization:** `ExecutionAuthorization` is minted only after valid approval (or `LOW`-risk policy) and consumed before invoking the payment gateway.
-7. **Idempotency Keys & Replay Safety:** Deterministic keys (`wf:<workflow_id>:<action>:<fp_prefix>`) prevent duplicate charges on retries while rejecting mismatched replays.
-8. **Bounded Transaction Phases:** Approval persistence commits atomically before pausing at LangGraph's interrupt; execution splits into pre-gateway (`execution_attempted`), external gateway (no open DB transaction), and post-gateway (`execution_outcome`) phases.
-9. **`SELECT ... FOR UPDATE` Payment Locking:** `RefundReconciliationService` locks the target `Payment` row before checking `RefundTransaction` uniqueness, preventing concurrent double-counting under `READ COMMITTED`.
-10. **Durable `RefundTransaction` Ledger:** Unique constraints on `provider_refund_reference` and `idempotency_key` plus `CHECK (refunded_amount_minor <= amount_minor)` keep PostgreSQL balances consistent with confirmed provider refunds.
-11. **Checkpoint-Based Resumption:** Workflows pause cleanly at `AWAITING_APPROVAL` or `NEEDS_INFORMATION` without holding open database transactions and resume from persisted LangGraph checkpoints.
-12. **Fail-Closed Handling of Uncertain Outcomes:** Provider timeouts and pending responses transition to `UNKNOWN` / `PENDING_VERIFICATION` without updating `refunded_amount_minor` or blindly retrying external mutations.
+- **Deterministic Business-Rule Enforcement:** `ReturnEligibilityService` (30-day UTC window, delivered status, active/completed return checks), `PaymentService`, and `RefundCalculationService` (integer minor units, FIFO allocation) enforce rules independently of LLM output.
+- **RAG & Policy Citation Validation:** Markdown policy ingestion, section-aware chunking, `pgvector` semantic search, and strict verbatim citation verification that fails closed to `UNDETERMINED` on ungrounded quotes.
+- **LangGraph Orchestration & Checkpoint Recovery:** Stateful workflow graph with retry/escalation routing and SQLite checkpointing (`SqliteSaver`) for human-approval interrupt/resume.
+- **Trusted Customer & Reviewer Contexts:** Server-side `TrustedCustomerContext` and `TrustedReviewerContext` derived from JWT auth; repository queries are scoped by `customer_id`.
+- **Risk-Based Human Approval:** Deterministic `RiskAssessmentService` (`LOW` / `MEDIUM` / `HIGH`) routes `MEDIUM` and `HIGH` actions to `HumanApprovalService` with separation-of-duties and expiry checks.
+- **One-Time Execution Authorization:** Single-use `ExecutionAuthorization` minted only after valid approval (or `LOW`-risk policy) and consumed prior to gateway invocation.
+- **Idempotency & Proposal Fingerprints:** Canonical SHA-256 fingerprints bind `(customer_id, workflow_id, resolution_type, proposed_action, amount_minor, currency, policy_ids, policy_versions)` across approval and execution; deterministic idempotency keys (`wf:<workflow_id>:<action>:<fp_prefix>`) prevent duplicate execution.
+- **Financial Transaction Safety & Reconciliation:** Bounded node transactions (no open DB transactions across LLM calls, human interrupts, or external gateway calls), `SELECT ... FOR UPDATE` row locking on `Payment`, and durable `RefundTransaction` ledger records with `UNIQUE(provider_refund_reference)` and `UNIQUE(idempotency_key)`.
+- **Auditability & Observability:** Append-only `AuditEvent` table paired with OpenTelemetry tracing, Prometheus metrics (`/metrics`), and Grafana dashboards.
 
 ---
 
-## Evaluation & Results
+## 6. Demonstrated End-to-End Scenario (Simulated)
 
-### Retrieval Evaluation (`32` Synthetic Queries)
-- **Dataset:** `28` in-scope queries across 8 categories + `4` out-of-scope queries against `12` chunks from `5` policy files using Ollama `nomic-embed-text` (`768`-dim).
-- **Metrics at `k=5`, `max_cosine_distance=0.85`:**
-  - **Precision@5:** `0.257` | **Recall@5:** `0.958` | **MRR:** `0.946` | **Hit Rate@5:** `1.000` | **NDCG@5:** `0.930`
-- **Disclosed Limitation:** At `max_cosine_distance=0.85`, all `4/4` out-of-scope queries were accepted (`out_of_scope_false_positive_rate = 1.000`). Downstream LLM grounding checks are required to reject irrelevant evidence. This is a small synthetic evaluation dataset.
+A controlled live refund lifecycle was executed through the **Customer Portal**, **FastAPI + LangGraph backend**, **PostgreSQL**, and **Reviewer Workspace** using the configured **simulated mock payment provider** (**no real funds moved**):
 
-### End-to-End Workflow Evaluation (`30` Synthetic Scenarios)
-- **Results:** **`29` passed**, **`1` partial**, **`0` failed**, **`0` critical safety/ownership violations**.
-- **Partial Result (`EVAL-014`):** Intentionally preserved fail-closed divergence where an out-of-scope request escalated via `NO_RELEVANT_EVIDENCE` → `HIGH` risk rather than auto-completing as a `LOW`-risk `no_action`.
-
-### Safety Evaluation
-- **Threat Model:** `32` threats modeled across 6 categories.
-- **Implemented Suite (`tests/safety/`):** **`14 / 14` P0/P1/P2 safety tests passed** (controlled safety test suite, not a guarantee of production security).
-
-### Backend Test Suite
-- **Latest Recorded Suite (`pytest -q`):** **`376 passed`** (0 failed, 0 skipped).
+1. **Investigation:** Verified customer ownership, delivered order status, recorded delivery timestamp, and captured payment (`2` local `qwen2.5:3b` LLM calls, `1` tool call).
+2. **Policy Assessment:** Evaluated `POL-RET-001` and `POL-REF-001` as `ELIGIBLE` with `4` verified citations using **`0` LLM calls** (deterministic fast path).
+3. **Resolution Proposal:** Generated a `VALIDATED` refund proposal for **`₹1,500.00` (`150000` INR minor units)** using **`0` LLM calls** (deterministic refund fast path).
+4. **Medium-Risk Approval:** `RiskAssessmentService` classified the refund as **`MEDIUM`** risk (`human_approval_required=True`) and persisted a `PENDING` `ApprovalRequest`; a reviewer approved it once in the Reviewer Workspace, consuming the one-time authorization.
+5. **Mock Execution:** Simulated mock payment gateway executed the refund (`idempotent_replay=False`; no real funds moved).
+6. **Verification & Reconciliation:** `OutcomeVerificationService` confirmed `SUCCEEDED`; `RefundReconciliationService` persisted `1` `RefundTransaction` row and atomically updated `Payment.refunded_amount_minor` from `0` to `150000` (`status='refunded'`), preserving `refunded_amount_minor <= amount_minor`.
+7. **Audit Trail:** Recorded **`8` append-only `AuditEvent` rows** (`risk_assessed`, `approval_requested`, `approval_granted`, `execution_authorization_issued`, `execution_attempted`, `execution_outcome`, `outcome_verified`, `refund_reconciled`).
 
 ---
 
-## Demonstrated Live End-to-End Workflow
+## 7. Evaluation Results
 
-A controlled live refund lifecycle was executed end-to-end through the **Customer Portal**, **FastAPI + LangGraph backend**, **PostgreSQL**, and **Reviewer Workspace** using the configured **simulated mock payment provider** (no real funds moved):
-
-1. Customer submitted a return/refund request for a delivered order (`₹1,500.00` / `150000` INR minor units).
-2. **Investigation Agent** completed with `2` local `qwen2.5:3b` LLM calls and `1` tool invocation, verifying order delivery status and payment capture.
-3. **Policy Agent** completed with **`0` LLM calls** via deterministic policy assessment (`POL-RET-001` & `POL-REF-001` both `ELIGIBLE`, with verified chunk citations).
-4. **Resolution Agent** completed with **`0` LLM calls** via the deterministic refund fast path, proposing a `₹1,500` (`150000` INR minor units) refund.
-5. **Risk Assessment** classified the request as **`MEDIUM`** risk (`human_approval_required = True`) and persisted a `PENDING` `ApprovalRequest` in PostgreSQL.
-6. A human reviewer reviewed and approved the request once in the **Reviewer Workspace**, consuming the one-time `ExecutionAuthorization`.
-7. **Simulated mock payment execution** succeeded, **Outcome Verification** confirmed `SUCCEEDED`, and **Refund Reconciliation** persisted a `RefundTransaction` record and atomically updated the payment balance from `₹0` refunded to `₹1,500` refunded (`status = refunded`).
-8. The workflow completed with **`8` append-only `AuditEvent` records** (`risk_assessed` through `refund_reconciled`), satisfying `refunded_amount_minor <= amount_minor`.
+| Benchmark | Dataset / Scope | Key Results | Caveats & Limitations |
+| :--- | :--- | :--- | :--- |
+| **E2E Workflow Evaluation** | `30` synthetic scenarios (`EVAL-001`–`EVAL-030`) | **`29` passed, `1` partial, `0` failed, `0` critical violations** | `EVAL-014` is an intentional fail-closed divergence (`NO_RELEVANT_EVIDENCE` → `HIGH` risk → `ESCALATED` instead of `LOW`-risk `NO_ACTION`). |
+| **Safety Suite** | `32` modeled threats across 6 categories | **`14 / 14` P0/P1/P2 tests passed** (`tests/safety/`) | Controlled safety test suite; not a guarantee of production security. |
+| **Retrieval Evaluation** | `32` synthetic queries (`28` in-scope, `4` OOS) on `12` chunks (`nomic-embed-text`) | At `k=5`, `max_cosine_distance=0.85`: **P@5 `0.257`**, **R@5 `0.958`**, **MRR `0.946`**, **HR@5 `1.000`**, **NDCG@5 `0.930`** | Small synthetic corpus; all `4/4` out-of-scope queries passed the `0.85` threshold (`OOS FP = 1.000`), requiring downstream LLM grounding checks. |
+| **Backend Test Suite** | Full `pytest -q` suite | **`376 passed`** (last recorded full-suite run; not re-run during this README edit) | Uses mock payment/shipping gateways and isolated test DB transactions. |
 
 ---
 
-## Technology Stack
+## 8. Technology Stack
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Backend** | Python, FastAPI, Pydantic, SQLAlchemy, PostgreSQL, pgvector, Alembic |
-| **AI & Orchestration** | LangGraph, Ollama (`qwen2.5:3b`, `nomic-embed-text`), local CPU inference |
+| **Backend** | Python (3.13), FastAPI, Pydantic, SQLAlchemy 2.0, PostgreSQL 16, `pgvector`, Alembic |
+| **AI & Orchestration** | LangGraph, `langgraph-checkpoint-sqlite`, Ollama (`qwen2.5:3b`, `nomic-embed-text`), local CPU inference |
 | **Frontend** | React 19, TypeScript, Vite, React Router, TanStack Query, CSS Modules, Lucide |
-| **Infrastructure & Observability** | Docker Compose, OpenTelemetry, Prometheus, Grafana, SQLite workflow checkpointing |
-| **Testing** | pytest, HTTPX, Vitest, synthetic evaluation scenarios, security & integration tests |
+| **Observability & Infra** | Docker Compose, OpenTelemetry, Prometheus, Grafana |
+| **Testing** | pytest, HTTPX, Vitest, Testing Library, synthetic evaluation harnesses |
 
 ---
 
-## Running Locally
+## 9. Architecture Decisions & Trade-Offs
+
+- **Hybrid Deterministic Fast Paths vs. Pure LLM Agents:** Moving objective checks (`POL-RET-001`, `POL-REF-001`, unambiguous `REFUND` proposals) out of `qwen2.5:3b` eliminated repeated 60–120s CPU timeouts while keeping LLM fallback for semantic policies, ambiguous requests, and Section 3 special circumstances.
+- **Bounded Node Transactions vs. Request-Scoped Commit:** Committing inside DB-writing nodes (`risk_assessment_node`, `approval_request_node`, `SafeExecutionService._record_audit`, `verification_node`) instead of `get_db()` ensures read-only endpoints never commit, avoids holding PostgreSQL transactions open during LLM/gateway calls or human interrupts, and prevents checkpoint/DB state drift.
+- **Fail-Closed `EVAL-014` Escalation:** Routing missing-evidence queries to `ESCALATED` instead of `NO_ACTION` trades an evaluation divergence for safer behavior on ungrounded inputs.
+- **Mock Gateways & Local SQLite Checkpointing:** Enables deterministic, zero-cost E2E testing and fast local iteration; swapping to live payment processors or distributed Postgres checkpointing is deferred to future production hardening.
+
+---
+
+## 10. Local Setup & Run Instructions
 
 ### Prerequisites
-- Python 3.12+ (tested on 3.13)
-- Node.js 20+ & npm
-- Docker & Docker Compose
-- [Ollama](https://ollama.com/) installed locally
+- Python 3.12+ (tested on 3.13), Node.js 20+, Docker & Docker Compose, and [Ollama](https://ollama.com/).
 
-### 1. Environment Configuration
-Create a `.env` file from the template and fill in your local database password and a strong random `AUTH_JWT_SECRET`:
+### 1. Configure Environment
+Copy `.env.example` to `.env` and set your local `POSTGRES_PASSWORD`, `DATABASE_URL`, and a strong random `AUTH_JWT_SECRET`:
 
 ```bash
 cp .env.example .env
@@ -162,11 +140,11 @@ cp .env.example .env
 ### 2. Start PostgreSQL (and Optional Monitoring)
 ```bash
 docker compose up -d db
-# Optional: start Prometheus (9090) and Grafana (3000)
+# Optional: Prometheus (9090) and Grafana (3000)
 docker compose --profile monitoring up -d
 ```
 
-### 3. Install Backend Dependencies, Migrate & Seed
+### 3. Install Dependencies, Migrate & Seed
 ```bash
 python -m venv venv
 # Windows PowerShell: .\venv\Scripts\Activate.ps1
@@ -177,19 +155,19 @@ alembic upgrade head
 python -m scripts.seed
 ```
 
-### 4. Pull Ollama Models & Ingest Policy Embeddings
+### 4. Pull Ollama Models & Ingest Policies
 ```bash
 ollama pull qwen2.5:3b
 ollama pull nomic-embed-text
 python -m scripts.ingest_and_embed_policies
 ```
 
-### 5. Start Backend & Frontend
+### 5. Run Backend & Frontend
 ```bash
-# Terminal 1 — FastAPI backend (port 8001)
+# Terminal 1 — FastAPI (http://127.0.0.1:8001)
 uvicorn app.main:app --host 127.0.0.1 --port 8001
 
-# Terminal 2 — React + Vite frontend (port 5173)
+# Terminal 2 — React + Vite (http://127.0.0.1:5173)
 cd frontend
 npm install
 npm run dev
@@ -197,31 +175,25 @@ npm run dev
 
 ### 6. Run Tests
 ```bash
-# Backend suite
 pytest -q
-
-# Safety suite only
 pytest tests/safety/ -q
-
-# Frontend tests
 cd frontend && npm test
 ```
 
 ---
 
-## Limitations & Future Work
+## 11. Known Limitations & Future Work
 
-- **Simulated Gateways:** Payment and shipping integrations are mock implementations; no real payment processor is connected.
-- **CPU Inference Latency:** Local `qwen2.5:3b` CPU inference (`InvestigationAgent`, semantic policy/resolution fallbacks) has high latency (~50–60s per agent call).
-- **Out-of-Scope Retrieval Filtering:** Cosine distance alone (`0.85`) does not cleanly separate out-of-scope queries for `nomic-embed-text`.
-- **Synthetic Evaluation Scale:** Retrieval (`32` queries) and workflow (`30` scenarios) evaluations are small synthetic benchmarks.
-- **No Production Deployment:** Not deployed to production; no production IdP/SSO or live payment-provider integration exists yet.
-- **Pending Reconciliation Worker:** `PENDING_VERIFICATION` workflows require an external/manual reconciliation trigger rather than an automated polling worker.
-- **Multi-Worker Hardening:** Persistent distributed idempotency and multi-payment split reconciliation remain future work.
+- **Mock Integrations Only:** Payment and shipping gateways are simulated (`MockPaymentProvider`, `MockShippingProvider`); no live processor is connected.
+- **CPU Inference Latency:** Local `qwen2.5:3b` CPU inference (`InvestigationAgent` and semantic fallbacks) takes ~50–60s per call.
+- **Out-of-Scope Retrieval Filtering:** Cosine distance (`0.85`) with `nomic-embed-text` does not reject all out-of-scope queries on its own.
+- **Synthetic Evaluation Scale:** Retrieval (`32` queries) and workflow (`30` scenarios) benchmarks are small synthetic datasets.
+- **No Production Deployment:** Not deployed to production; lacks live IdP/SSO integration and multi-payment split ledger reconciliation.
+- **Pending Reconciliation Worker:** `PENDING_VERIFICATION` outcomes require an external/manual reconciliation trigger rather than an automated polling worker.
 
 ---
 
-## Author
+## 12. Author
 
 - **GitHub:** [https://github.com/Harshini-noob](https://github.com/Harshini-noob)
 - **LinkedIn:** [https://www.linkedin.com/in/harshini-a-978833306/](https://www.linkedin.com/in/harshini-a-978833306/)
