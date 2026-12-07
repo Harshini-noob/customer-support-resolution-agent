@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -46,6 +47,28 @@ from app.services.return_eligibility_service import ReturnEligibilityService
 from app.tools.context import TrustedCustomerContext
 
 logger = logging.getLogger(__name__)
+
+_EXPLICIT_REFUND_INTENT_RE = re.compile(
+    r"\b(refund|money\s+back|reimburse|reimbursement)\b",
+    re.IGNORECASE,
+)
+_AMBIGUOUS_OR_NON_REFUND_INTENT_RE = re.compile(
+    r"\b(replace|replacement|exchange|swap|cancel|cancellation|repair|warranty|"
+    r"store\s+credit|voucher|gift\s+card|partial\s+or\s+full|not\s+sure|maybe|either)\b",
+    re.IGNORECASE,
+)
+_SPECIAL_CIRCUMSTANCES_RE = re.compile(
+    r"\b("
+    r"damage|damaged|defect|defective|broken|faulty|malfunction|not\s+working|dead\s+on\s+arrival|doa|"
+    r"carrier\s+delay|shipping\s+delay|delivery\s+delay|late\s+delivery|delayed|lost\s+in\s+transit|"
+    r"special\s+circumstance|special\s+circumstances|exceptional|exception|extenuating|"
+    r"emergency|medical|hospital|hardship|"
+    r"supervisor|manager|human\s+review|manual\s+review|escalate|escalation|override"
+    r")\b",
+    re.IGNORECASE,
+)
+_ORDER_REF_RE = re.compile(r"\border\s*#?\s*(\d+)\b", re.IGNORECASE)
+_ITEM_REF_RE = re.compile(r"\bitem\s*#?\s*(\d+)\b", re.IGNORECASE)
 
 _SYSTEM_PROMPT = (
     "You are ResolveAI's Proposal-Only Resolution Agent. "
@@ -554,6 +577,173 @@ class ResolutionAgent:
                 ),
             )
 
+    def _try_deterministic_refund_fast_path(
+        self,
+        *,
+        request: ResolutionAgentRequest,
+        customer_id: int,
+        order_id: int | None,
+        permitted: set[ResolutionType],
+        evidence_refs: list[ToolInvocationAudit],
+    ) -> ResolutionAgentResult | None:
+        """Build a proposal-only deterministic refund without invoking the LLM when safe."""
+        if not self._can_use_deterministic_refund_fast_path(request, permitted, order_id):
+            return None
+
+        assert order_id is not None
+        (
+            det_status,
+            det_records,
+            refund_minor,
+            refund_currency,
+            human_review,
+            det_err,
+        ) = self._run_deterministic_validation(
+            resolution_type=ResolutionType.REFUND,
+            customer_id=customer_id,
+            order_id=order_id,
+            request=request,
+        )
+
+        if det_status in (
+            ResolutionStatus.REJECTED,
+            ResolutionStatus.FAILED,
+            ResolutionStatus.NEEDS_INFORMATION,
+        ):
+            return ResolutionAgentResult(
+                customer_id=customer_id,
+                order_id=order_id,
+                status=det_status,
+                proposal=None,
+                deterministic_validations=det_records,
+                supporting_evidence_references=evidence_refs,
+                human_review_recommended=True,
+                error=det_err,
+                audit_metadata={"fast_path": "deterministic_refund", "llm_skipped": True},
+            )
+
+        if (
+            det_status != ResolutionStatus.VALIDATED
+            or refund_minor is None
+            or refund_minor <= 0
+            or not refund_currency
+        ):
+            return None
+
+        facts = list(dict.fromkeys(request.investigation_result.verified_facts))
+        citations = list(request.policy_result.supporting_citations)
+        policy_ids = sorted({a.policy_id for a in request.policy_result.assessments})
+        policy_versions = sorted({c.policy_version for c in citations})
+
+        proposal = ResolutionProposal(
+            resolution_type=ResolutionType.REFUND,
+            proposed_action=(
+                f"Issue a verified refund of {refund_minor} {refund_currency} "
+                f"minor units for order #{order_id}."
+            ),
+            explanation=(
+                f"Order #{order_id} is eligible for return and verified for a deterministic "
+                f"refund of {refund_minor} {refund_currency} minor units; subject to human "
+                "reviewer approval before external execution."
+            ),
+            supporting_facts=facts,
+            supporting_citations=citations,
+            applicable_policy_ids=policy_ids,
+            applicable_policy_versions=policy_versions,
+            required_conditions=[
+                "Explicit human reviewer approval required before external payment execution."
+            ],
+            missing_information=[],
+            estimated_refund_minor=refund_minor,
+            currency=refund_currency,
+            validation_status=ResolutionStatus.VALIDATED,
+            human_review_recommended=human_review,
+            rejection_or_escalation_reason=None,
+            executed=False,
+            approved=False,
+        )
+
+        return ResolutionAgentResult(
+            customer_id=customer_id,
+            order_id=order_id,
+            status=ResolutionStatus.VALIDATED,
+            proposal=proposal,
+            deterministic_validations=det_records,
+            supporting_evidence_references=evidence_refs,
+            human_review_recommended=True,
+            error=None,
+            audit_metadata={"fast_path": "deterministic_refund", "llm_skipped": True},
+        )
+
+    def _can_use_deterministic_refund_fast_path(
+        self,
+        request: ResolutionAgentRequest,
+        permitted: set[ResolutionType],
+        order_id: int | None,
+    ) -> bool:
+        """Return True only when a straightforward refund can be proposed safely without LLM."""
+        return self._check_fast_path_eligibility(request, permitted, order_id)
+
+    def _check_fast_path_eligibility(
+        self,
+        request: ResolutionAgentRequest,
+        permitted: set[ResolutionType],
+        order_id: int | None,
+    ) -> bool:
+        if (
+            self._refund_service is None
+            or order_id is None
+            or order_id <= 0
+            or not request.selected_refund_items
+        ):
+            return False
+        if ResolutionType.REFUND not in permitted:
+            return False
+        req_text = request.customer_request
+        if not _EXPLICIT_REFUND_INTENT_RE.search(req_text):
+            return False
+        if _AMBIGUOUS_OR_NON_REFUND_INTENT_RE.search(req_text):
+            return False
+        if _SPECIAL_CIRCUMSTANCES_RE.search(req_text):
+            return False
+        mentioned_orders = _ORDER_REF_RE.findall(req_text)
+        if any(int(oid) != order_id for oid in mentioned_orders):
+            return False
+        selected_item_ids = {item.order_item_id for item in request.selected_refund_items}
+        mentioned_items = _ITEM_REF_RE.findall(req_text)
+        if any(int(iid) not in selected_item_ids for iid in mentioned_items):
+            return False
+        facts_text = " ".join(request.investigation_result.verified_facts)
+        if not re.search(rf"\b(?:target\s+)?order\s*#?\s*{order_id}\b", facts_text, re.IGNORECASE):
+            return False
+        pol = request.policy_result
+        if (
+            pol.status != PolicyAgentStatus.ASSESSED
+            or pol.human_review_recommended
+            or pol.conflicting_evidence
+            or pol.missing_information
+            or not pol.supporting_citations
+            or not pol.assessments
+        ):
+            return False
+        applicable_assessments = [a for a in pol.assessments if a.applicable]
+        if not applicable_assessments:
+            return False
+        for assessment in applicable_assessments:
+            if not assessment.citations:
+                return False
+            if assessment.eligibility_interpretation not in (
+                PolicyEligibilityInterpretation.ELIGIBLE,
+                PolicyEligibilityInterpretation.CONDITIONAL,
+            ):
+                return False
+        return any(
+            a.policy_id == "POL-REF-001"
+            or "refund" in a.policy_id.lower()
+            or "refund" in a.explanation.lower()
+            for a in applicable_assessments
+        )
+
     async def run(
         self,
         request: ResolutionAgentRequest,
@@ -691,7 +881,48 @@ class ResolutionAgent:
                 ),
             )
 
+        if order_id is not None:
+            mentioned_orders = _ORDER_REF_RE.findall(request.customer_request)
+            if any(int(oid) != order_id for oid in mentioned_orders):
+                return ResolutionAgentResult(
+                    customer_id=customer_id,
+                    order_id=order_id,
+                    status=ResolutionStatus.REJECTED,
+                    supporting_evidence_references=evidence_refs,
+                    human_review_recommended=True,
+                    error=ResolutionAgentError(
+                        code=ResolutionErrorCode.CUSTOMER_REQUEST_MISMATCH,
+                        message="Customer request references a different order ID than the target order.",
+                    ),
+                )
+
+        if request.selected_refund_items:
+            selected_item_ids = {item.order_item_id for item in request.selected_refund_items}
+            mentioned_items = _ITEM_REF_RE.findall(request.customer_request)
+            if any(int(iid) not in selected_item_ids for iid in mentioned_items):
+                return ResolutionAgentResult(
+                    customer_id=customer_id,
+                    order_id=order_id,
+                    status=ResolutionStatus.REJECTED,
+                    supporting_evidence_references=evidence_refs,
+                    human_review_recommended=True,
+                    error=ResolutionAgentError(
+                        code=ResolutionErrorCode.CUSTOMER_REQUEST_MISMATCH,
+                        message="Customer request references an item ID not in selected_refund_items.",
+                    ),
+                )
+
         permitted = self._permitted_resolution_types(request.policy_result)
+        fast_path_result = self._try_deterministic_refund_fast_path(
+            request=request,
+            customer_id=customer_id,
+            order_id=order_id,
+            permitted=permitted,
+            evidence_refs=evidence_refs,
+        )
+        if fast_path_result is not None:
+            return fast_path_result
+
         prompt = self._build_prompt(request, permitted, order_id)
         gen_config = LLMGenerationConfig(
             temperature=self._config.temperature,
