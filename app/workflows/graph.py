@@ -19,6 +19,7 @@ from app.services.audit_service import AuditService
 from app.services.human_approval_service import HumanApprovalService
 from app.services.outcome_verification_service import OutcomeVerificationService
 from app.services.refund_calculation_service import RefundCalculationService
+from app.services.refund_reconciliation_service import RefundReconciliationService
 from app.services.return_eligibility_service import ReturnEligibilityService
 from app.services.risk_assessment_service import RiskAssessmentService
 from app.services.safe_execution_service import SafeExecutionService
@@ -195,6 +196,7 @@ def build_support_workflow_graph(
     audit_service: AuditService | None = None,
     eligibility_service: ReturnEligibilityService | None = None,
     refund_service: RefundCalculationService | None = None,
+    reconciliation_service: RefundReconciliationService | None = None,
 ):
     """Compile the stateful ResolveAI LangGraph workflow."""
     wf_config = config or WorkflowConfig()
@@ -210,6 +212,7 @@ def build_support_workflow_graph(
         audit_service=audit_service,
         eligibility_service=eligibility_service,
         refund_service=refund_service,
+        reconciliation_service=reconciliation_service,
     )
 
     builder = StateGraph(SupportWorkflowState)

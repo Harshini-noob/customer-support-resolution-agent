@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 from typing import TYPE_CHECKING
 
 from app.db.models.enums import ResolutionType
@@ -29,9 +30,11 @@ from app.observability import get_metrics, mark_span_error, start_span
 from app.schemas.refund import RefundItemRequest
 from app.schemas.risk_approval import SafeExecutionResult, VerificationOutcomeStatus
 from app.services.audit_service import AuditService
-from app.services.exceptions import BusinessRuleViolationError, OwnershipError
+from app.services.exceptions import BusinessRuleViolationError, OwnershipError, ServiceError
 from app.services.human_approval_service import compute_proposal_fingerprint
 from app.services.refund_calculation_service import RefundCalculationService
+
+logger = logging.getLogger(__name__)
 
 
 class SafeExecutionService:
@@ -68,16 +71,27 @@ class SafeExecutionService:
         event_type: str,
         proposal_fingerprint: str,
         metadata: dict,
+        ignore_failure: bool = False,
     ) -> None:
         if self._audit is not None:
-            self._audit.record_event(
-                workflow_id=workflow_id,
-                customer_id=customer_id,
-                event_type=event_type,
-                actor_type="system",
-                proposal_fingerprint=proposal_fingerprint,
-                metadata=metadata,
-            )
+            try:
+                with self._audit.transaction():
+                    self._audit.record_event(
+                        workflow_id=workflow_id,
+                        customer_id=customer_id,
+                        event_type=event_type,
+                        actor_type="system",
+                        proposal_fingerprint=proposal_fingerprint,
+                        metadata=metadata,
+                    )
+            except ServiceError as exc:
+                if not ignore_failure:
+                    raise
+                logger.error(
+                    "Post-gateway audit persistence failed for %s (%s).",
+                    event_type,
+                    exc.error_code,
+                )
 
     def execute_refund(
         self,
@@ -186,6 +200,7 @@ class SafeExecutionService:
                     event_type="execution_uncertain",
                     proposal_fingerprint=expected_fp,
                     metadata={"error_code": exc.error_code},
+                    ignore_failure=True,
                 )
                 return SafeExecutionResult(
                     executed=False,
@@ -210,6 +225,7 @@ class SafeExecutionService:
                     event_type="execution_conflict",
                     proposal_fingerprint=expected_fp,
                     metadata={"error_code": exc.error_code},
+                    ignore_failure=True,
                 )
                 return SafeExecutionResult(
                     executed=False,
@@ -252,6 +268,7 @@ class SafeExecutionService:
                 "provider_reference": res.provider_refund_reference,
                 "idempotent_replay": res.idempotent_replay,
             },
+            ignore_failure=True,
         )
         return SafeExecutionResult(
             executed=executed,
@@ -259,6 +276,7 @@ class SafeExecutionService:
             action_type=ResolutionType.REFUND,
             idempotency_key=idem_key,
             provider_reference=res.provider_refund_reference,
+            payment_id=primary_alloc.payment_id,
             amount_minor=res.amount_minor,
             currency=res.currency,
             idempotent_replay=res.idempotent_replay,

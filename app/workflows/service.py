@@ -39,6 +39,7 @@ from app.schemas.risk_approval import (
     TrustedReviewerContext,
 )
 from app.services.refund_calculation_service import RefundCalculationService
+from app.services.refund_reconciliation_service import RefundReconciliationService
 from app.services.return_eligibility_service import ReturnEligibilityService
 from app.services.audit_service import AuditService
 from app.services.exceptions import (
@@ -122,6 +123,7 @@ class SupportWorkflowService:
         audit_service: AuditService | None = None,
         eligibility_service: ReturnEligibilityService | None = None,
         refund_service: RefundCalculationService | None = None,
+        reconciliation_service: RefundReconciliationService | None = None,
     ) -> None:
         self._config = config or WorkflowConfig(
             max_investigation_retries=settings.WORKFLOW_MAX_INVESTIGATION_RETRIES,
@@ -144,6 +146,7 @@ class SupportWorkflowService:
             audit_service=audit_service,
             eligibility_service=eligibility_service,
             refund_service=refund_service,
+            reconciliation_service=reconciliation_service,
         )
 
     def _runnable_config(

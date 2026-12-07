@@ -49,9 +49,11 @@ from app.services.exceptions import (
     BusinessRuleViolationError,
     OwnershipError,
     ResourceNotFoundError,
+    ServiceError,
     ValidationError,
 )
 from app.services.refund_calculation_service import RefundCalculationService
+from app.services.refund_reconciliation_service import RefundReconciliationService
 from app.services.return_eligibility_service import ReturnEligibilityService
 from app.services.human_approval_service import (
     HumanApprovalService,
@@ -148,6 +150,7 @@ class SupportWorkflowNodes:
         audit_service: AuditService | None = None,
         eligibility_service: ReturnEligibilityService | None = None,
         refund_service: RefundCalculationService | None = None,
+        reconciliation_service: RefundReconciliationService | None = None,
     ) -> None:
         self._investigation_agent = investigation_agent
         self._policy_agent = policy_agent
@@ -159,6 +162,7 @@ class SupportWorkflowNodes:
         self._audit_service = audit_service
         self._eligibility_service = eligibility_service
         self._refund_service = refund_service
+        self._reconciliation_service = reconciliation_service
 
     async def investigation_node(
         self, state: SupportWorkflowState, config: RunnableConfig
@@ -844,19 +848,37 @@ class SupportWorkflowNodes:
             else None
         )
         if self._audit_service is not None:
-            self._audit_service.record_event(
-                workflow_id=state["thread_id"],
-                customer_id=context.customer_id,
-                event_type="risk_assessed",
-                actor_type="system",
-                proposal_fingerprint=fingerprint,
-                metadata={
-                    "risk_level": risk.risk_level.value,
-                    "automatic_execution_allowed": risk.automatic_execution_allowed,
-                    "human_approval_required": risk.human_approval_required,
-                    "reason_codes": [c.value for c in risk.reason_codes],
-                },
-            )
+            try:
+                with self._audit_service.transaction():
+                    self._audit_service.record_event(
+                        workflow_id=state["thread_id"],
+                        customer_id=context.customer_id,
+                        event_type="risk_assessed",
+                        actor_type="system",
+                        proposal_fingerprint=fingerprint,
+                        metadata={
+                            "risk_level": risk.risk_level.value,
+                            "automatic_execution_allowed": risk.automatic_execution_allowed,
+                            "human_approval_required": risk.human_approval_required,
+                            "reason_codes": [c.value for c in risk.reason_codes],
+                        },
+                    )
+            except ServiceError as exc:
+                errors.append(
+                    WorkflowErrorRecord(
+                        stage=WorkflowStage.RISK_ASSESSMENT,
+                        code=exc.error_code,
+                        message=exc.message,
+                        retryable=False,
+                    ).model_dump(mode="json")
+                )
+                return {
+                    "current_stage": WorkflowStage.FAILED.value,
+                    "workflow_status": WorkflowStatus.FAILED.value,
+                    "node_sequence": seq,
+                    "errors": errors,
+                    "updated_at": _now_iso(),
+                }
         next_stage = WorkflowStage.RISK_ASSESSMENT.value
         next_status = WorkflowStatus.RUNNING.value
         if not risk.human_approval_required and not risk.automatic_execution_allowed:
@@ -912,17 +934,35 @@ class SupportWorkflowNodes:
                 "updated_at": _now_iso(),
             }
 
-        with start_span(
-            "approval_request_node",
-            attributes={"risk.level": risk.risk_level.value},
-        ):
-            record = self._approval_service.submit_for_approval(
-                workflow_id=state["thread_id"],
-                customer_id=context.customer_id,
-                proposal=res_result.proposal,
-                risk_assessment=risk,
-                requester_id=f"customer:{context.customer_id}",
+        try:
+            with start_span(
+                "approval_request_node",
+                attributes={"risk.level": risk.risk_level.value},
+            ):
+                with self._approval_service.transaction():
+                    record = self._approval_service.submit_for_approval(
+                        workflow_id=state["thread_id"],
+                        customer_id=context.customer_id,
+                        proposal=res_result.proposal,
+                        risk_assessment=risk,
+                        requester_id=f"customer:{context.customer_id}",
+                    )
+        except ServiceError as exc:
+            errors.append(
+                WorkflowErrorRecord(
+                    stage=WorkflowStage.AWAITING_APPROVAL,
+                    code=exc.error_code,
+                    message=exc.message,
+                    retryable=False,
+                ).model_dump(mode="json")
             )
+            return {
+                "current_stage": WorkflowStage.FAILED.value,
+                "workflow_status": WorkflowStatus.FAILED.value,
+                "node_sequence": seq,
+                "errors": errors,
+                "updated_at": _now_iso(),
+            }
         log_event(
             logging.getLogger(__name__),
             logging.INFO,
@@ -1093,7 +1133,7 @@ class SupportWorkflowNodes:
                         "errors": errors,
                         "updated_at": _now_iso(),
                     }
-            except (BusinessRuleViolationError, OwnershipError) as exc:
+            except (BusinessRuleViolationError, OwnershipError, ServiceError) as exc:
                 errors.append(
                     WorkflowErrorRecord(
                         stage=WorkflowStage.EXECUTION,
@@ -1204,20 +1244,68 @@ class SupportWorkflowNodes:
             },
         )
         if self._audit_service is not None:
-            self._audit_service.record_event(
-                workflow_id=state["thread_id"],
-                customer_id=state["customer_id"],
-                event_type="outcome_verified",
-                actor_type="system",
-                proposal_fingerprint=state.get("proposal_fingerprint"),
-                metadata={
-                    "verification_status": verification.status.value,
-                    "confirmed": verification.confirmed,
-                    "provider_reference": verification.provider_reference,
-                },
-            )
+            try:
+                with self._audit_service.transaction():
+                    self._audit_service.record_event(
+                        workflow_id=state["thread_id"],
+                        customer_id=state["customer_id"],
+                        event_type="outcome_verified",
+                        actor_type="system",
+                        proposal_fingerprint=state.get("proposal_fingerprint"),
+                        metadata={
+                            "verification_status": verification.status.value,
+                            "confirmed": verification.confirmed,
+                            "provider_reference": verification.provider_reference,
+                        },
+                    )
+            except ServiceError as exc:
+                logging.getLogger(__name__).error(
+                    "Verification audit persistence failed (%s).", exc.error_code
+                )
 
-        if verification.status == VerificationOutcomeStatus.SUCCEEDED:
+        if verification.status == VerificationOutcomeStatus.SUCCEEDED and verification.confirmed:
+            if (
+                self._reconciliation_service is not None
+                and exec_res.action_type == ResolutionType.REFUND
+                and exec_res.provider_reference
+                and exec_res.payment_id is not None
+                and exec_res.amount_minor is not None
+                and exec_res.currency
+                and state.get("order_id") is not None
+            ):
+                try:
+                    self._reconciliation_service.reconcile_refund(
+                        payment_id=exec_res.payment_id,
+                        order_id=int(state["order_id"]),
+                        customer_id=int(state["customer_id"]),
+                        workflow_id=str(state["thread_id"]),
+                        approval_id=state.get("approval_id"),
+                        provider_refund_reference=exec_res.provider_reference,
+                        idempotency_key=exec_res.idempotency_key,
+                        amount_minor=exec_res.amount_minor,
+                        currency=exec_res.currency,
+                        verification_status=verification.status,
+                        proposal_fingerprint=state.get("proposal_fingerprint"),
+                    )
+                except ServiceError as exc:
+                    errors = list(state.get("errors", []))
+                    errors.append(
+                        WorkflowErrorRecord(
+                            stage=WorkflowStage.VERIFICATION,
+                            code=exc.error_code,
+                            message=exc.message,
+                            retryable=False,
+                        ).model_dump(mode="json")
+                    )
+                    now = _now_iso()
+                    return {
+                        "verification_result": verification.model_dump(mode="json"),
+                        "current_stage": WorkflowStage.VERIFICATION.value,
+                        "workflow_status": WorkflowStatus.FAILED.value,
+                        "node_sequence": seq,
+                        "errors": errors,
+                        "updated_at": now,
+                    }
             final_status = WorkflowStatus.COMPLETED.value
             final_stage = WorkflowStage.COMPLETED.value
         elif verification.status in (

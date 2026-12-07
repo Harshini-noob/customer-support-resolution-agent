@@ -163,6 +163,7 @@ class OutcomeVerificationResult(BaseModel):
 
     status: VerificationOutcomeStatus
     provider_reference: str | None = None
+    payment_id: int | None = None
     amount_minor: int | None = None
     currency: str | None = None
     confirmed: bool
@@ -180,6 +181,7 @@ class SafeExecutionResult(BaseModel):
     action_type: ResolutionType
     idempotency_key: str
     provider_reference: str | None = None
+    payment_id: int | None = None
     amount_minor: int | None = None
     currency: str | None = None
     idempotent_replay: bool = False

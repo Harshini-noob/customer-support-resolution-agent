@@ -28,6 +28,7 @@ from app.services.investigation_service import InvestigationService
 from app.services.outcome_verification_service import OutcomeVerificationService
 from app.services.policy_retrieval_service import PolicyRetrievalService
 from app.services.refund_calculation_service import RefundCalculationService
+from app.services.refund_reconciliation_service import RefundReconciliationService
 from app.services.return_eligibility_service import ReturnEligibilityService
 from app.services.risk_assessment_service import RiskAssessmentService
 from app.services.safe_execution_service import SafeExecutionService
@@ -65,6 +66,7 @@ async def get_support_workflow_service(
     eligibility_service = ReturnEligibilityService(repo_bundle)
     refund_service = RefundCalculationService(repo_bundle)
     audit_service = AuditService(session)
+    reconciliation_service = RefundReconciliationService(session, audit_service=audit_service)
     approval_service = HumanApprovalService(session, audit_service=audit_service)
     risk_service = RiskAssessmentService()
 
@@ -116,4 +118,5 @@ async def get_support_workflow_service(
             audit_service=audit_service,
             eligibility_service=eligibility_service,
             refund_service=refund_service,
+            reconciliation_service=reconciliation_service,
         )

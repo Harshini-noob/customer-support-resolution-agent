@@ -19,6 +19,7 @@ from app.db.models.order_item import OrderItem
 from app.db.models.payment import Payment
 from app.db.models.policy_chunk import PolicyChunk
 from app.db.models.policy_document import PolicyDocument
+from app.db.models.refund_transaction import RefundTransaction
 from app.db.models.return_request import Return
 from app.db.models.ticket import Ticket
 from app.db.models.user_account import UserAccount
@@ -40,6 +41,7 @@ __all__ = [
     "PolicyChunk",
     "PolicyDocument",
     "PolicyStatus",
+    "RefundTransaction",
     "Return",
     "ReturnStatus",
     "Ticket",
