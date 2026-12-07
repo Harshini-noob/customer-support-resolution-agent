@@ -47,8 +47,8 @@ _SYSTEM_PROMPT = (
     "call get_customer_orders or investigate_customer without order_id first. "
     "Never promise refunds, approve returns, or claim any action has been executed. "
     "If a tool reports missing data or an error, clearly explain what is unavailable "
-    "and ask clarifying questions if needed. Base your final response strictly on "
-    "verified tool outputs."
+    "and ask clarifying questions if needed. Keep your final customer-facing response "
+    "concise (1-3 sentences) based strictly on verified tool outputs."
 )
 
 _EXPLICIT_ORDER_ID_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -77,6 +77,65 @@ def _extract_customer_order_ids(request: InvestigationAgentRequest) -> set[int]:
                 if oid > 0:
                     order_ids.add(oid)
     return order_ids
+
+
+def _build_compact_tool_payload(
+    tool_name: str,
+    result: ToolResult[Any],
+    facts: list[str],
+) -> str:
+    """Serialize a compact, grounded tool summary for subsequent LLM rounds."""
+    if result.status != ToolStatus.SUCCESS or result.data is None:
+        return json.dumps(
+            {
+                "tool": tool_name,
+                "status": result.status.value,
+                "error": result.error.message if result.error else "Tool execution failed.",
+            }
+        )
+
+    compact: dict[str, Any] = {
+        "tool": tool_name,
+        "status": "success",
+        "verified_facts": facts,
+    }
+    payload = result.data.model_dump(mode="json")
+    if tool_name == "get_customer_orders":
+        order_ids = [
+            o["order_id"]
+            for o in payload.get("orders", [])[:5]
+            if isinstance(o, dict) and isinstance(o.get("order_id"), int)
+        ]
+        if order_ids:
+            compact["order_ids"] = order_ids
+    elif tool_name == "get_order_details":
+        items = [
+            {
+                "product_name": it.get("product_name"),
+                "quantity": it.get("quantity"),
+                "unit_price_minor": it.get("unit_price_minor"),
+            }
+            for it in payload.get("items", [])[:5]
+            if isinstance(it, dict)
+        ]
+        if items:
+            compact["items"] = items
+    elif tool_name == "investigate_customer":
+        target_order = payload.get("target_order")
+        if isinstance(target_order, dict):
+            items = [
+                {
+                    "product_name": it.get("product_name"),
+                    "quantity": it.get("quantity"),
+                    "unit_price_minor": it.get("unit_price_minor"),
+                }
+                for it in target_order.get("items", [])[:5]
+                if isinstance(it, dict)
+            ]
+            if items:
+                compact["target_order_items"] = items
+
+    return json.dumps(compact)
 
 
 def _collect_grounded_order_ids_from_result(
@@ -519,7 +578,7 @@ class InvestigationAgent:
             summary=summary,
             error_code=err_code,
         )
-        tool_payload = json.dumps(result.model_dump(mode="json"))
+        tool_payload = _build_compact_tool_payload(tc.name, result, facts)
         return tool_payload, audit, facts, err, False
 
     async def run(
@@ -557,6 +616,8 @@ class InvestigationAgent:
         gen_config = LLMGenerationConfig(
             temperature=self._config.temperature,
             max_tokens=self._config.max_tokens,
+            timeout_seconds=self._config.timeout_seconds,
+            keep_alive=self._config.keep_alive,
         )
 
         verified_facts: list[str] = []

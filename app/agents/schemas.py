@@ -73,7 +73,9 @@ class InvestigationAgentConfig(BaseModel):
     max_tool_calls: int = Field(default=6, ge=1, le=20)
     max_invalid_tool_calls: int = Field(default=2, ge=1, le=10)
     temperature: float = Field(default=0.0, ge=0.0, le=1.0)
-    max_tokens: int = Field(default=512, ge=64, le=4096)
+    max_tokens: int = Field(default=256, ge=64, le=4096)
+    timeout_seconds: float | None = Field(default=None, gt=0.0, le=600.0)
+    keep_alive: str | int | None = None
 
 
 class InvestigationAgentRequest(BaseModel):

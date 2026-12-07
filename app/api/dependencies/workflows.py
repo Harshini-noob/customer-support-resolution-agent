@@ -10,6 +10,7 @@ from app.agents.investigation_agent import InvestigationAgent
 from app.agents.policy_agent import PolicyAgent
 from app.agents.policy_agent_schemas import PolicyAgentConfig
 from app.agents.resolution_agent import ResolutionAgent
+from app.agents.schemas import InvestigationAgentConfig
 from app.core.config import settings
 from app.db.session import get_db
 from app.integrations import (
@@ -80,7 +81,14 @@ async def get_support_workflow_service(
         shipping_gateway=shipping_gateway,
     )
 
-    inv_agent = InvestigationAgent(llm_provider, inv_registry)
+    inv_agent = InvestigationAgent(
+        llm_provider,
+        inv_registry,
+        config=InvestigationAgentConfig(
+            timeout_seconds=settings.INVESTIGATION_AGENT_TIMEOUT_SECONDS,
+            keep_alive="10m",
+        ),
+    )
     pol_agent = PolicyAgent(
         llm_provider,
         pol_registry,
