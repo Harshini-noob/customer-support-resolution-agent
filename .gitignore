@@ -26,3 +26,7 @@ htmlcov/
 .tox/
 .nox/
 node modules/
+# Runtime workflow checkpoints
+data/workflows/*.db
+data/workflows/*.db-shm
+data/workflows/*.db-wal
