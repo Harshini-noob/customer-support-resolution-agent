@@ -17,6 +17,7 @@ from app.agents.policy_agent_schemas import (
     PolicyAgentResult,
     PolicyAgentStatus,
     PolicyRetrievalSnapshot,
+    RefundVerificationContext,
 )
 from app.agents.resolution_agent import ResolutionAgent
 from app.agents.resolution_agent_schemas import (
@@ -44,7 +45,14 @@ from app.schemas.risk_approval import (
     VerificationOutcomeStatus,
 )
 from app.services.audit_service import AuditService
-from app.services.exceptions import BusinessRuleViolationError, OwnershipError
+from app.services.exceptions import (
+    BusinessRuleViolationError,
+    OwnershipError,
+    ResourceNotFoundError,
+    ValidationError,
+)
+from app.services.refund_calculation_service import RefundCalculationService
+from app.services.return_eligibility_service import ReturnEligibilityService
 from app.services.human_approval_service import (
     HumanApprovalService,
     compute_proposal_fingerprint,
@@ -138,6 +146,8 @@ class SupportWorkflowNodes:
         execution_service: SafeExecutionService | None = None,
         verification_service: OutcomeVerificationService | None = None,
         audit_service: AuditService | None = None,
+        eligibility_service: ReturnEligibilityService | None = None,
+        refund_service: RefundCalculationService | None = None,
     ) -> None:
         self._investigation_agent = investigation_agent
         self._policy_agent = policy_agent
@@ -147,6 +157,8 @@ class SupportWorkflowNodes:
         self._execution_service = execution_service
         self._verification_service = verification_service
         self._audit_service = audit_service
+        self._eligibility_service = eligibility_service
+        self._refund_service = refund_service
 
     async def investigation_node(
         self, state: SupportWorkflowState, config: RunnableConfig
@@ -242,6 +254,119 @@ class SupportWorkflowNodes:
             "updated_at": _now_iso(),
         }
 
+    def _build_refund_verification_context(
+        self,
+        *,
+        customer_id: int,
+        order_id: int,
+        raw_items: Any,
+    ) -> RefundVerificationContext:
+        """Evaluate trusted payment and refund calculation context without duplicating arithmetic."""
+        if self._refund_service is None:
+            return RefundVerificationContext(
+                order_id=order_id,
+                calculation_succeeded=False,
+                failure_reason="RefundCalculationService is unavailable.",
+            )
+
+        if not isinstance(raw_items, list) or not raw_items:
+            return RefundVerificationContext(
+                order_id=order_id,
+                calculation_succeeded=False,
+                failure_reason="No selected refund items provided for refund verification.",
+            )
+
+        try:
+            item_requests = [RefundItemRequest.model_validate(it) for it in raw_items]
+        except Exception:
+            return RefundVerificationContext(
+                order_id=order_id,
+                calculation_succeeded=False,
+                failure_reason="Selected refund items contain invalid item IDs or quantities.",
+            )
+
+        try:
+            verification = self._refund_service._payment_service.get_payment_verification(
+                customer_id, order_id
+            )
+        except (BusinessRuleViolationError, ResourceNotFoundError, ValidationError) as exc:
+            return RefundVerificationContext(
+                order_id=order_id,
+                payment_verified=False,
+                calculation_succeeded=False,
+                failure_reason=str(exc),
+            )
+
+        if not verification.payments:
+            return RefundVerificationContext(
+                order_id=order_id,
+                payment_verified=False,
+                calculation_succeeded=False,
+                ineligible=False,
+                failure_reason="No payment records found for order.",
+            )
+
+        observed_statuses = [p.status.value for p in verification.payments]
+        if verification.total_remaining_refundable_minor <= 0:
+            return RefundVerificationContext(
+                order_id=order_id,
+                payment_verified=True,
+                observed_payment_statuses=observed_statuses,
+                total_remaining_refundable_minor=0,
+                currency=verification.currency,
+                calculation_succeeded=False,
+                ineligible=True,
+                failure_reason=(
+                    "Order has zero remaining refundable balance across captured or "
+                    "partially refunded payments."
+                ),
+            )
+
+        try:
+            proposal = self._refund_service.propose_refund(
+                customer_id, order_id, item_requests
+            )
+        except BusinessRuleViolationError as exc:
+            msg = str(exc)
+            is_balance_ineligible = (
+                "exceeds remaining refundable balance" in msg
+                or "no remaining refundable" in msg
+            )
+            return RefundVerificationContext(
+                order_id=order_id,
+                payment_verified=True,
+                observed_payment_statuses=observed_statuses,
+                total_remaining_refundable_minor=verification.total_remaining_refundable_minor,
+                currency=verification.currency,
+                calculation_succeeded=False,
+                ineligible=is_balance_ineligible,
+                failure_reason=msg,
+            )
+        except (ResourceNotFoundError, ValidationError) as exc:
+            return RefundVerificationContext(
+                order_id=order_id,
+                payment_verified=True,
+                observed_payment_statuses=observed_statuses,
+                total_remaining_refundable_minor=verification.total_remaining_refundable_minor,
+                currency=verification.currency,
+                calculation_succeeded=False,
+                ineligible=False,
+                failure_reason=str(exc),
+            )
+
+        return RefundVerificationContext(
+            order_id=order_id,
+            payment_verified=True,
+            observed_payment_statuses=observed_statuses,
+            total_remaining_refundable_minor=verification.total_remaining_refundable_minor,
+            requested_refund_minor=proposal.proposed_refund_minor,
+            currency=proposal.currency,
+            fifo_allocations=proposal.payment_allocation,
+            calculation_succeeded=True,
+            eligible=True,
+            ineligible=False,
+        )
+
     async def policy_node(
         self, state: SupportWorkflowState, config: RunnableConfig
     ) -> dict[str, Any]:
@@ -250,9 +375,10 @@ class SupportWorkflowNodes:
         errors = list(state.get("errors", []))
         attempts = state.get("policy_attempts", 0) + 1
 
-        _, ctx_err = _extract_trusted_context(state, config)
-        if ctx_err is not None:
-            errors.append(ctx_err.model_dump(mode="json"))
+        trusted_ctx, ctx_err = _extract_trusted_context(state, config)
+        if ctx_err is not None or trusted_ctx is None:
+            if ctx_err is not None:
+                errors.append(ctx_err.model_dump(mode="json"))
             return {
                 "current_stage": WorkflowStage.FAILED.value,
                 "workflow_status": WorkflowStatus.FAILED.value,
@@ -325,10 +451,47 @@ class SupportWorkflowNodes:
             if attempts > 1:
                 get_metrics().record_workflow_retry("policy")
             t0 = perf_counter()
-            pol_req = PolicyAgentRequest(
+            eligibility_result = None
+            target_order_id = state.get("order_id")
+            if (
+                self._eligibility_service is not None
+                and isinstance(target_order_id, int)
+                and target_order_id > 0
+            ):
+                try:
+                    eligibility_result = self._eligibility_service.evaluate_return_eligibility(
+                        trusted_ctx.customer_id,
+                        target_order_id,
+                    )
+                except (ResourceNotFoundError, OwnershipError, ValidationError):
+                    eligibility_result = None
+
+            base_pol_req = PolicyAgentRequest(
                 customer_request=state["customer_request"],
                 investigation_result=inv_result,
                 requested_categories=requested_cats,
+                return_eligibility=eligibility_result,
+            )
+            refund_verification = None
+            is_refund_context = (
+                PolicyCategory.REFUND in requested_cats
+                or PolicyCategory.REFUND
+                in PolicyAgent._infer_categories(base_pol_req, inv_result.verified_facts)
+            )
+            if (
+                self._refund_service is not None
+                and is_refund_context
+                and isinstance(target_order_id, int)
+                and target_order_id > 0
+            ):
+                refund_verification = self._build_refund_verification_context(
+                    customer_id=trusted_ctx.customer_id,
+                    order_id=target_order_id,
+                    raw_items=state.get("selected_refund_items"),
+                )
+
+            pol_req = base_pol_req.model_copy(
+                update={"refund_verification": refund_verification}
             )
             if isinstance(self._policy_agent, PolicyAgent):
                 pol_result = await self._policy_agent.run(
@@ -740,10 +903,11 @@ class SupportWorkflowNodes:
         res_result = ResolutionAgentResult.model_validate(state["resolution_result"])
         risk = RiskAssessmentResult.model_validate(state["risk_assessment"])
         if res_result.proposal is None:
+            existing_reason = self._clean_text(state.get("escalation_reason"))
             return {
                 "current_stage": WorkflowStage.ESCALATION.value,
                 "workflow_status": WorkflowStatus.ESCALATED.value,
-                "escalation_reason": "No proposal available for approval.",
+                "escalation_reason": existing_reason or "No proposal available for approval.",
                 "node_sequence": seq,
                 "updated_at": _now_iso(),
             }

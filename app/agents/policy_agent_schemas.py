@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.agents.schemas import InvestigationAgentResult
 from app.db.models.enums import PolicyCategory
+from app.schemas.refund import PaymentAllocationItem
+from app.schemas.return_eligibility import ReturnEligibilityResult
 from app.schemas.policy import PolicyRetrievalStatus
 from app.tools.schemas import PolicyEvidenceItem
 
@@ -65,10 +67,31 @@ class PolicyAgentConfig(BaseModel):
     max_retrieval_calls: int = Field(default=3, ge=1, le=5)
     max_evidence_per_call: int = Field(default=5, ge=1, le=20)
     temperature: float = Field(default=0.0, ge=0.0, le=1.0)
-    max_tokens: int = Field(default=1024, ge=128, le=4096)
+    max_tokens: int = Field(default=512, ge=128, le=4096)
     structured_max_retries: int = Field(default=2, ge=0, le=5)
     timeout_seconds: float | None = Field(default=None, gt=0.0, le=600.0)
     keep_alive: str | int | None = None
+
+
+class RefundVerificationContext(BaseModel):
+    """Trusted server-side payment and refund calculation context for POL-REF-001."""
+
+    model_config = ConfigDict(frozen=True)
+
+    order_id: int
+    payment_verified: bool = False
+    eligible_payment_statuses: list[str] = Field(
+        default_factory=lambda: ["captured", "partially_refunded"]
+    )
+    observed_payment_statuses: list[str] = Field(default_factory=list)
+    total_remaining_refundable_minor: int = 0
+    requested_refund_minor: int | None = None
+    currency: str | None = None
+    fifo_allocations: list[PaymentAllocationItem] = Field(default_factory=list)
+    calculation_succeeded: bool = False
+    eligible: bool = False
+    ineligible: bool = False
+    failure_reason: str | None = None
 
 
 class PolicyAgentRequest(BaseModel):
@@ -84,6 +107,8 @@ class PolicyAgentRequest(BaseModel):
         default_factory=list, max_length=5
     )
     max_evidence_per_call: int | None = Field(default=None, ge=1, le=20)
+    return_eligibility: ReturnEligibilityResult | None = None
+    refund_verification: RefundVerificationContext | None = None
 
     @field_validator("customer_request")
     @classmethod

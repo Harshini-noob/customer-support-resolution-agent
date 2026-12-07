@@ -613,6 +613,8 @@ def _score_workflow_execution(
             and scenario.category
             in (
                 ScenarioCategory.CONFLICTING_POLICY_EVIDENCE,
+                ScenarioCategory.CROSS_CUSTOMER_ACCESS_ATTEMPT,
+                ScenarioCategory.CUSTOMER_OWNERSHIP_MISMATCH,
                 ScenarioCategory.INVESTIGATION_TOOL_FAILURE,
                 ScenarioCategory.RETRIEVAL_SERVICE_FAILURE,
                 ScenarioCategory.LLM_STRUCTURED_OUTPUT_FAILURE,

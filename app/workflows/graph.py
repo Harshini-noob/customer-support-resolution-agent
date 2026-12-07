@@ -18,6 +18,8 @@ from app.schemas.risk_approval import RiskAssessmentResult
 from app.services.audit_service import AuditService
 from app.services.human_approval_service import HumanApprovalService
 from app.services.outcome_verification_service import OutcomeVerificationService
+from app.services.refund_calculation_service import RefundCalculationService
+from app.services.return_eligibility_service import ReturnEligibilityService
 from app.services.risk_assessment_service import RiskAssessmentService
 from app.services.safe_execution_service import SafeExecutionService
 from app.workflows.nodes import SupportWorkflowNodes
@@ -131,6 +133,20 @@ def route_after_resolution(
         return WorkflowRoute.FAIL.value
 
     if enable_t8:
+        res_status = raw_res.get("status")
+        has_proposal = raw_res.get("proposal") is not None
+        if (
+            res_status == ResolutionStatus.UNDETERMINED.value
+            or (
+                res_status == ResolutionStatus.REQUIRES_HUMAN_REVIEW.value
+                and not has_proposal
+            )
+            or (
+                state.get("workflow_status") == WorkflowStatus.ESCALATED.value
+                and not has_proposal
+            )
+        ):
+            return WorkflowRoute.ESCALATE.value
         return WorkflowRoute.RISK_ASSESSMENT.value
 
     return WorkflowRoute.END.value
@@ -177,6 +193,8 @@ def build_support_workflow_graph(
     execution_service: SafeExecutionService | None = None,
     verification_service: OutcomeVerificationService | None = None,
     audit_service: AuditService | None = None,
+    eligibility_service: ReturnEligibilityService | None = None,
+    refund_service: RefundCalculationService | None = None,
 ):
     """Compile the stateful ResolveAI LangGraph workflow."""
     wf_config = config or WorkflowConfig()
@@ -190,6 +208,8 @@ def build_support_workflow_graph(
         execution_service=execution_service,
         verification_service=verification_service,
         audit_service=audit_service,
+        eligibility_service=eligibility_service,
+        refund_service=refund_service,
     )
 
     builder = StateGraph(SupportWorkflowState)
@@ -232,6 +252,7 @@ def build_support_workflow_graph(
             lambda s: route_after_resolution(s, enable_t8=True),
             {
                 WorkflowRoute.FAIL.value: "failure_node",
+                WorkflowRoute.ESCALATE.value: "escalation_node",
                 WorkflowRoute.RISK_ASSESSMENT.value: "risk_assessment_node",
             },
         )

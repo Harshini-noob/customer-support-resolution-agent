@@ -223,7 +223,7 @@ async def test_deterministic_end_to_end_workflow_evaluation_and_artifact(
 
     # EVAL-014 preserves intentional fail-closed divergence as a documented mismatch
     assert diag["EVAL-014"].final_workflow_status == "escalated"
-    assert diag["EVAL-014"].risk_level == "high"
+    assert diag["EVAL-014"].risk_level is None
     assert res["EVAL-014"].status == EvaluationOutcomeStatus.PARTIAL
     assert "EVAL-014" in artifact.known_divergences
 

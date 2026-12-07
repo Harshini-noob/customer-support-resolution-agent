@@ -38,6 +38,8 @@ from app.schemas.risk_approval import (
     SafeExecutionResult,
     TrustedReviewerContext,
 )
+from app.services.refund_calculation_service import RefundCalculationService
+from app.services.return_eligibility_service import ReturnEligibilityService
 from app.services.audit_service import AuditService
 from app.services.exceptions import (
     BusinessRuleViolationError,
@@ -118,6 +120,8 @@ class SupportWorkflowService:
         execution_service: SafeExecutionService | None = None,
         verification_service: OutcomeVerificationService | None = None,
         audit_service: AuditService | None = None,
+        eligibility_service: ReturnEligibilityService | None = None,
+        refund_service: RefundCalculationService | None = None,
     ) -> None:
         self._config = config or WorkflowConfig(
             max_investigation_retries=settings.WORKFLOW_MAX_INVESTIGATION_RETRIES,
@@ -138,6 +142,8 @@ class SupportWorkflowService:
             execution_service=execution_service,
             verification_service=verification_service,
             audit_service=audit_service,
+            eligibility_service=eligibility_service,
+            refund_service=refund_service,
         )
 
     def _runnable_config(

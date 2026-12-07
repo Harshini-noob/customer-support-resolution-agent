@@ -114,4 +114,6 @@ async def get_support_workflow_service(
             execution_service=execution_service,
             verification_service=verification_service,
             audit_service=audit_service,
+            eligibility_service=eligibility_service,
+            refund_service=refund_service,
         )
