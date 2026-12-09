@@ -244,4 +244,63 @@ describe("Reviewer Audit History UI", () => {
     await router.navigate("/reviewer/workflows/thr_404/audit");
     expect(await screen.findByText("Workflow not found")).toBeInTheDocument();
   });
+
+  it("renders refund_reconciled events distinctly from execution and verification", async () => {
+    const account = makeReviewerAccount();
+    const loginPayload: LoginResponse = {
+      access_token: "token-rev-rec",
+      token_type: "bearer",
+      expires_in: 1800,
+      expires_at: "2026-12-05T18:00:00Z",
+      account,
+    };
+
+    const auditPayload: ReviewerAuditListResponse = {
+      thread_id: "thr_rec_1",
+      events: [
+        {
+          event_id: "evt_ver",
+          event_type: "outcome_verified",
+          actor_type: "system",
+          actor_id: "verification_service",
+          created_at: "2026-12-05T10:05:00Z",
+          metadata: { status: "succeeded" },
+        },
+        {
+          event_id: "evt_rec",
+          event_type: "refund_reconciled",
+          actor_type: "system",
+          actor_id: "refund_reconciliation_service",
+          created_at: "2026-12-05T10:06:00Z",
+          metadata: { status: "reconciled", amount_minor: 150000 },
+        },
+      ],
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
+      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/reviewer/workflows/thr_rec_1/audit")) {
+        return jsonResponse(auditPayload, 200);
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const user = userEvent.setup();
+    const { router } = renderAuditApp();
+
+    await user.type(screen.getByLabelText("Email address"), "supervisor@example.com");
+    await user.type(screen.getByLabelText("Password"), "RevPass!123");
+    await user.click(screen.getByRole("button", { name: "Sign In" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/reviewer"));
+
+    await router.navigate("/reviewer/workflows/thr_rec_1/audit");
+
+    expect(await screen.findByText(/Refund Reconciled/)).toBeInTheDocument();
+    expect(screen.getByText(/Refund Reconciliation/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Verification succeeded does not mean refund reconciliation succeeded/i),
+    ).toBeInTheDocument();
+  });
 });

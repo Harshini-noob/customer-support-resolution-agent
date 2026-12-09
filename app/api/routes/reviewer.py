@@ -7,6 +7,7 @@ from app.api.dependencies.workflows import get_support_workflow_service
 from app.auth.dependencies import get_trusted_reviewer_context
 from app.db.models.enums import ApprovalStatus
 from app.db.session import get_db
+from app.repositories.workflow_reference_repository import WorkflowReferenceRepository
 from app.schemas.reviewer_api import (
     ReviewerApproveRequest,
     ReviewerAuditListResponse,
@@ -70,6 +71,7 @@ def list_reviewer_workflows(
     workspace_service: ReviewerWorkspaceService = Depends(
         _get_reviewer_workspace_service
     ),
+    session: Session = Depends(get_db),
 ) -> ReviewerWorkflowListResponse:
     """List bounded approval-gated workflows for reviewer assessment."""
     try:
@@ -80,11 +82,17 @@ def list_reviewer_workflows(
             limit=limit,
             offset=offset,
         )
+        ref_map = WorkflowReferenceRepository(session).get_reference_map(
+            [r.workflow_id for r in records]
+        )
     except ServiceError as exc:
         raise _http_error_from_service(exc) from exc
 
     return ReviewerWorkflowListResponse(
-        workflows=[to_reviewer_queue_item(r) for r in records],
+        workflows=[
+            to_reviewer_queue_item(r, workflow_reference=ref_map.get(r.workflow_id))
+            for r in records
+        ],
         limit=limit,
         offset=offset,
     )
@@ -212,5 +220,6 @@ async def get_reviewer_workflow_audit(
 
     return ReviewerAuditListResponse(
         thread_id=result.thread_id,
+        workflow_reference=result.workflow_reference,
         events=[to_reviewer_audit_event(e) for e in events],
     )

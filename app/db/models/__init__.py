@@ -23,6 +23,7 @@ from app.db.models.refund_transaction import RefundTransaction
 from app.db.models.return_request import Return
 from app.db.models.ticket import Ticket
 from app.db.models.user_account import UserAccount
+from app.db.models.workflow_reference import WorkflowReference
 
 __all__ = [
     "AccountRole",
@@ -48,4 +49,5 @@ __all__ = [
     "TicketCategory",
     "TicketStatus",
     "UserAccount",
+    "WorkflowReference",
 ]

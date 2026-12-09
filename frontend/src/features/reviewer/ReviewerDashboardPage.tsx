@@ -1,9 +1,25 @@
-import { ArrowRight, ShieldAlert } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  ShieldAlert,
+} from "lucide-react";
 import { Link } from "react-router-dom";
-import { Badge, Button, Card, ErrorState, LoadingState } from "@/components";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  PageHeader,
+  StatCard,
+} from "@/components";
 import {
   formatIsoDate,
   formatMinorCurrency,
+  formatWorkflowReference,
 } from "@/features/customer/customerFormatters";
 import {
   computeSampleMetrics,
@@ -25,6 +41,9 @@ export function ReviewerDashboardPage() {
   const sampleItems = sampleQuery.data?.workflows ?? [];
   const metrics = computeSampleMetrics(sampleItems);
   const pendingItems = pendingQuery.data?.workflows ?? [];
+  const completedDecisions = sampleItems
+    .filter((item) => item.approval_status !== "pending")
+    .slice(0, 5);
 
   const sampleError =
     sampleQuery.error instanceof ApiClientError ? sampleQuery.error : null;
@@ -33,23 +52,19 @@ export function ReviewerDashboardPage() {
 
   return (
     <div className={styles.stack}>
-      <Card>
-        <div className={styles.headerRow}>
-          <div>
-            <h1 className={styles.pageTitle}>Reviewer Operations</h1>
-            <p className={styles.pageSubtitle}>
-              Loaded queue sample (up to 50 most recent approval records; not
-              account-wide totals).
-            </p>
-          </div>
+      <PageHeader
+        eyebrow="Reviewer Operations"
+        title="Reviewer Operations"
+        description="Loaded queue sample (up to 50 most recent approval records; not account-wide totals)."
+        actions={
           <Link to="/reviewer/queue">
             <Button variant="primary">
               <span>Open Approval Queue</span>
               <ArrowRight size={16} aria-hidden="true" />
             </Button>
           </Link>
-        </div>
-      </Card>
+        }
+      />
 
       {sampleError ? (
         <ErrorState
@@ -59,115 +74,188 @@ export function ReviewerDashboardPage() {
           onRetry={() => void sampleQuery.refetch()}
         />
       ) : (
-        <section aria-label="Loaded queue sample metrics" className={styles.summaryGrid}>
-          <div className={styles.statCard}>
-            <p className={styles.statLabel}>Pending (in sample)</p>
-            <p className={styles.statValue} data-testid="rev-stat-pending">
-              {sampleQuery.isLoading ? "—" : metrics.pendingCount}
-            </p>
-          </div>
-          <div className={styles.statCard}>
-            <p className={styles.statLabel}>High Risk (in sample)</p>
-            <p className={styles.statValue} data-testid="rev-stat-high">
-              {sampleQuery.isLoading ? "—" : metrics.highRiskCount}
-            </p>
-          </div>
-          <div className={styles.statCard}>
-            <p className={styles.statLabel}>Medium Risk (in sample)</p>
-            <p className={styles.statValue} data-testid="rev-stat-medium">
-              {sampleQuery.isLoading ? "—" : metrics.mediumRiskCount}
-            </p>
-          </div>
-          <div className={styles.statCard}>
-            <p className={styles.statLabel}>Other Statuses (in sample)</p>
-            <p className={styles.statValue} data-testid="rev-stat-other">
-              {sampleQuery.isLoading ? "—" : metrics.otherStatusCount}
-            </p>
-          </div>
+        <section
+          aria-label="Loaded queue sample metrics"
+          className={styles.summaryGrid}
+        >
+          <StatCard
+            label="Pending (in sample)"
+            value={metrics.pendingCount}
+            hint="Awaiting human decision"
+            icon={<Clock size={16} />}
+            tone="warning"
+            loading={sampleQuery.isLoading}
+            valueTestId="rev-stat-pending"
+          />
+          <StatCard
+            label="High Risk (in sample)"
+            value={metrics.highRiskCount}
+            hint="Elevated evidence review"
+            icon={<ShieldAlert size={16} />}
+            tone="danger"
+            loading={sampleQuery.isLoading}
+            valueTestId="rev-stat-high"
+          />
+          <StatCard
+            label="Medium Risk (in sample)"
+            value={metrics.mediumRiskCount}
+            hint="Standard oversight"
+            icon={<AlertTriangle size={16} />}
+            tone="accent"
+            loading={sampleQuery.isLoading}
+            valueTestId="rev-stat-medium"
+          />
+          <StatCard
+            label="Other Statuses (in sample)"
+            value={metrics.otherStatusCount}
+            hint="Approved, rejected, expired, or cancelled"
+            icon={<CheckCircle2 size={16} />}
+            loading={sampleQuery.isLoading}
+            valueTestId="rev-stat-other"
+          />
         </section>
       )}
 
-      <Card
-        title="Recent Pending Approvals"
-        subtitle="Workflows currently awaiting human authorization."
-        actions={
-          <Link to="/reviewer/queue">
-            <Button variant="ghost" size="sm">
-              <span>View full queue</span>
-              <ArrowRight size={14} aria-hidden="true" />
-            </Button>
-          </Link>
-        }
-      >
-        {pendingQuery.isLoading ? (
-          <LoadingState label="Loading pending approvals..." />
-        ) : pendingError ? (
-          <ErrorState
-            title="Unable to load pending approvals"
-            message={pendingError.message}
-            correlationId={pendingError.correlationId}
-            onRetry={() => void pendingQuery.refetch()}
-          />
-        ) : pendingItems.length === 0 ? (
-          <p style={{ margin: 0, color: "var(--color-text-secondary)", fontSize: "var(--text-sm)" }}>
-            No pending approvals in the queue.
-          </p>
-        ) : (
-          <ul className={styles.list}>
-            {pendingItems.map((item) => {
-              const isHighRisk = item.risk_level.toLowerCase() === "high";
-              return (
-                <li
-                  key={item.approval_id}
-                  className={[
-                    styles.listItem,
-                    isHighRisk ? styles.highRiskItem : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                >
+      <div className={styles.twoCol}>
+        <Card
+          title="Recent Pending Approvals"
+          subtitle="Workflows currently awaiting human authorization."
+          actions={
+            <Link to="/reviewer/queue">
+              <Button variant="ghost" size="sm">
+                <span>View full queue</span>
+                <ArrowRight size={14} aria-hidden="true" />
+              </Button>
+            </Link>
+          }
+        >
+          {pendingQuery.isLoading ? (
+            <LoadingState label="Loading pending approvals..." />
+          ) : pendingError ? (
+            <ErrorState
+              title="Unable to load pending approvals"
+              message={pendingError.message}
+              correlationId={pendingError.correlationId}
+              onRetry={() => void pendingQuery.refetch()}
+            />
+          ) : pendingItems.length === 0 ? (
+            <EmptyState
+              title="No pending approvals in the queue."
+              description="New workflows requiring human oversight will appear here."
+            />
+          ) : (
+            <ul className={styles.list}>
+              {pendingItems.map((item) => {
+                const isHighRisk = item.risk_level.toLowerCase() === "high";
+                return (
+                  <li
+                    key={item.approval_id}
+                    className={[
+                      styles.listItem,
+                      isHighRisk ? styles.highRiskItem : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                  >
+                    <div className={styles.itemPrimary}>
+                      <span className={styles.mono}>
+                        {isHighRisk ? (
+                          <ShieldAlert
+                            size={14}
+                            aria-hidden="true"
+                            className={`${styles.inlineIcon} ${styles.dangerIcon}`}
+                          />
+                        ) : null}
+                        {formatWorkflowReference(
+                          item.workflow_reference,
+                          item.thread_id,
+                          "Workflow #",
+                        )}{" "}
+                        · Customer #{item.customer_id}
+                      </span>
+                      <span className={styles.itemMeta}>
+                        {item.resolution_type}
+                        {item.amount_minor != null && item.currency
+                          ? ` · ${formatMinorCurrency(item.amount_minor, item.currency)}`
+                          : ""}
+                        {` · Created ${formatIsoDate(item.created_at)}`}
+                      </span>
+                    </div>
+                    <div className={styles.itemActions}>
+                      <Badge variant={getRiskLevelVariant(item.risk_level)}>
+                        {item.risk_level} risk
+                      </Badge>
+                      <Badge variant={getApprovalStatusVariant(item.approval_status)}>
+                        {item.approval_status}
+                      </Badge>
+                      <Link to={`/reviewer/workflows/${item.thread_id}`}>
+                        <Button variant="secondary" size="sm">
+                          Review
+                        </Button>
+                      </Link>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+
+        <Card
+          title="Recent Completed Decisions"
+          subtitle="Approved, rejected, expired, or cancelled records from the loaded sample."
+        >
+          {sampleQuery.isLoading ? (
+            <LoadingState label="Loading recent decisions..." />
+          ) : sampleError ? (
+            <ErrorState
+              title="Unable to load recent decisions"
+              message={sampleError.message}
+              correlationId={sampleError.correlationId}
+              onRetry={() => void sampleQuery.refetch()}
+            />
+          ) : completedDecisions.length === 0 ? (
+            <EmptyState
+              title="No completed decisions in the loaded sample."
+              description="Completed approval decisions will appear here once processed."
+            />
+          ) : (
+            <ul className={styles.list}>
+              {completedDecisions.map((item) => (
+                <li key={item.approval_id} className={styles.listItem}>
                   <div className={styles.itemPrimary}>
                     <span className={styles.mono}>
-                      {isHighRisk ? (
-                        <ShieldAlert
-                          size={14}
-                          aria-hidden="true"
-                          style={{
-                            marginRight: "0.3rem",
-                            verticalAlign: "middle",
-                            color: "var(--color-danger)",
-                          }}
-                        />
-                      ) : null}
-                      Workflow #{item.thread_id} · Customer #{item.customer_id}
+                      {formatWorkflowReference(
+                        item.workflow_reference,
+                        item.thread_id,
+                        "Workflow #",
+                      )}{" "}
+                      · Customer #{item.customer_id}
                     </span>
                     <span className={styles.itemMeta}>
                       {item.resolution_type}
                       {item.amount_minor != null && item.currency
                         ? ` · ${formatMinorCurrency(item.amount_minor, item.currency)}`
                         : ""}
-                      {` · Created ${formatIsoDate(item.created_at)}`}
+                      {` · Updated ${formatIsoDate(item.updated_at)}`}
                     </span>
                   </div>
                   <div className={styles.itemActions}>
-                    <Badge variant={getRiskLevelVariant(item.risk_level)}>
-                      {item.risk_level} risk
-                    </Badge>
                     <Badge variant={getApprovalStatusVariant(item.approval_status)}>
                       {item.approval_status}
                     </Badge>
                     <Link to={`/reviewer/workflows/${item.thread_id}`}>
-                      <Button variant="secondary" size="sm">
-                        Review
+                      <Button variant="ghost" size="sm">
+                        Inspect
                       </Button>
                     </Link>
                   </div>
                 </li>
-              );
-            })}
-          </ul>
-        )}
-      </Card>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }

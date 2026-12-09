@@ -28,6 +28,52 @@ export function getWorkflowStatusDisplay(status: WorkflowStatus): WorkflowStatus
   }
 }
 
+export function formatWorkflowReference(
+  workflowReference: string | null | undefined,
+  threadId: string | null | undefined,
+  fallbackPrefix = "Request #",
+  sliceLength?: number,
+): string {
+  const ref = workflowReference?.trim();
+  if (ref) {
+    return ref;
+  }
+  const tid = threadId?.trim();
+  if (tid) {
+    const displayId = sliceLength ? tid.slice(0, sliceLength) : tid;
+    return `${fallbackPrefix}${displayId}`;
+  }
+  return "Reference Pending";
+}
+
+export function getCustomerStageLabel(stage: string): string {
+  switch (stage.toLowerCase()) {
+    case "investigate":
+      return "Investigation";
+    case "policy":
+      return "Policy Assessment";
+    case "propose":
+      return "Resolution Proposal";
+    case "awaiting_approval":
+      return "Human Review";
+    case "execute":
+      return "Execution";
+    case "verify":
+      return "Outcome Verification";
+    case "completed":
+      return "Completed";
+    case "escalated":
+    case "escalation":
+      return "Escalated";
+    case "rejected":
+      return "Rejected";
+    case "failed":
+      return "Failed";
+    default:
+      return stage;
+  }
+}
+
 export function getOrderStatusVariant(status: string): BadgeVariant {
   switch (status.toLowerCase()) {
     case "delivered":

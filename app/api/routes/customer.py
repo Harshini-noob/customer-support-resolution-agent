@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
 
 from app.api.dependencies.workflows import get_support_workflow_service
 from app.auth.dependencies import get_trusted_customer_context
+from app.db.session import get_db
 from app.schemas.customer_api import (
     CustomerOrderItemResponse,
     CustomerOrdersListResponse,
@@ -123,10 +125,12 @@ async def create_customer_workflow(
     payload: WorkflowStartRequest,
     context: TrustedCustomerContext = Depends(get_trusted_customer_context),
     workflow_service: SupportWorkflowService = Depends(get_support_workflow_service),
+    session: Session = Depends(get_db),
 ) -> CustomerWorkflowDetailResponse:
     """Create and execute a support workflow for the authenticated customer."""
     try:
         result = await workflow_service.start_workflow(payload, context=context)
+        session.commit()
     except ServiceError as exc:
         raise _http_error_from_service(exc) from exc
     return to_customer_workflow_detail(result)

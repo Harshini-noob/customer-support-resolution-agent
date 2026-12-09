@@ -21,6 +21,7 @@ from app.agents.resolution_agent_schemas import ResolutionAgentResult
 from app.agents.schemas import InvestigationAgentResult
 from app.core.config import settings
 from app.db.models.enums import ApprovalStatus
+from app.repositories.workflow_reference_repository import WorkflowReferenceRepository
 from app.integrations.execution_authorization import ExecutionAuthorization
 from app.observability import (
     correlation_scope,
@@ -124,6 +125,7 @@ class SupportWorkflowService:
         eligibility_service: ReturnEligibilityService | None = None,
         refund_service: RefundCalculationService | None = None,
         reconciliation_service: RefundReconciliationService | None = None,
+        workflow_ref_repo: WorkflowReferenceRepository | None = None,
     ) -> None:
         self._config = config or WorkflowConfig(
             max_investigation_retries=settings.WORKFLOW_MAX_INVESTIGATION_RETRIES,
@@ -132,6 +134,7 @@ class SupportWorkflowService:
         )
         self._approval_service = approval_service
         self._checkpointer = checkpointer
+        self._workflow_ref_repo = workflow_ref_repo
         self._graph = build_support_workflow_graph(
             investigation_agent=investigation_agent,
             policy_agent=policy_agent,
@@ -167,11 +170,28 @@ class SupportWorkflowService:
             configurable=configurable,
         )
 
+    def _resolve_reference(
+        self,
+        thread_id: str,
+        *,
+        customer_id: int | None = None,
+        create_if_missing: bool = False,
+    ) -> str | None:
+        if self._workflow_ref_repo is None:
+            return None
+        if create_if_missing:
+            return self._workflow_ref_repo.get_or_create_reference(
+                thread_id, customer_id=customer_id
+            ).reference_number
+        row = self._workflow_ref_repo.get_by_thread_id(thread_id)
+        return row.reference_number if row is not None else None
+
     @staticmethod
     def _to_execution_result(
         values: dict[str, Any],
         *,
         thread_id: str,
+        workflow_reference: str | None = None,
         resumed: bool,
         has_pending_next: bool,
     ) -> WorkflowExecutionResult:
@@ -191,6 +211,7 @@ class SupportWorkflowService:
 
         return WorkflowExecutionResult(
             thread_id=thread_id,
+            workflow_reference=workflow_reference,
             customer_id=values["customer_id"],
             customer_request=values.get("customer_request"),
             resumed=resumed,
@@ -273,6 +294,11 @@ class SupportWorkflowService:
             )
 
         now = datetime.now(UTC).isoformat()
+        workflow_reference = self._resolve_reference(
+            resolved_thread_id,
+            customer_id=verified_ctx.customer_id,
+            create_if_missing=True,
+        )
         initial_state: SupportWorkflowState = {
             "thread_id": resolved_thread_id,
             "customer_id": verified_ctx.customer_id,
@@ -348,6 +374,7 @@ class SupportWorkflowService:
                 result = self._to_execution_result(
                     snapshot.values,
                     thread_id=resolved_thread_id,
+                    workflow_reference=workflow_reference,
                     resumed=False,
                     has_pending_next=bool(snapshot.next),
                 )
@@ -411,6 +438,7 @@ class SupportWorkflowService:
         return self._to_execution_result(
             snapshot.values,
             thread_id=cleaned_id,
+            workflow_reference=self._resolve_reference(cleaned_id),
             resumed=False,
             has_pending_next=bool(snapshot.next),
         )
@@ -441,6 +469,11 @@ class SupportWorkflowService:
                 matched_thread_ids.append(thread_id)
 
         paginated_ids = matched_thread_ids[offset : offset + limit]
+        ref_map = (
+            self._workflow_ref_repo.get_reference_map(paginated_ids)
+            if self._workflow_ref_repo is not None
+            else {}
+        )
         results: list[WorkflowExecutionResult] = []
         for tid in paginated_ids:
             snapshot = await self._graph.aget_state({"configurable": {"thread_id": tid}})
@@ -449,6 +482,7 @@ class SupportWorkflowService:
                     self._to_execution_result(
                         snapshot.values,
                         thread_id=tid,
+                        workflow_reference=ref_map.get(tid),
                         resumed=False,
                         has_pending_next=bool(snapshot.next),
                     )
@@ -553,6 +587,7 @@ class SupportWorkflowService:
                 result = self._to_execution_result(
                     updated.values,
                     thread_id=cleaned_id,
+                    workflow_reference=self._resolve_reference(cleaned_id),
                     resumed=True,
                     has_pending_next=bool(updated.next),
                 )
@@ -595,6 +630,7 @@ class SupportWorkflowService:
         return self._to_execution_result(
             updated.values,
             thread_id=cleaned_id,
+            workflow_reference=self._resolve_reference(cleaned_id),
             resumed=True,
             has_pending_next=bool(updated.next),
         )
@@ -702,6 +738,7 @@ class SupportWorkflowService:
                 result = self._to_execution_result(
                     updated.values,
                     thread_id=thread_id,
+                    workflow_reference=self._resolve_reference(thread_id),
                     resumed=True,
                     has_pending_next=bool(updated.next),
                 )
@@ -809,6 +846,7 @@ class SupportWorkflowService:
                 result = self._to_execution_result(
                     updated.values,
                     thread_id=thread_id,
+                    workflow_reference=self._resolve_reference(thread_id),
                     resumed=False,
                     has_pending_next=False,
                 )

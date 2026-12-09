@@ -1,10 +1,28 @@
-import { ArrowRight, Package, Plus } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Inbox,
+  MessageSquareWarning,
+  Package,
+  PlusCircle,
+} from "lucide-react";
 import { Link } from "react-router-dom";
-import { Badge, Button, Card, ErrorState, LoadingState } from "@/components";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  PageHeader,
+  StatCard,
+} from "@/components";
 import {
   computeWorkflowCounts,
   formatIsoDate,
   formatMinorCurrency,
+  formatWorkflowReference,
   getOrderStatusVariant,
   getWorkflowStatusDisplay,
 } from "@/features/customer/customerFormatters";
@@ -26,8 +44,6 @@ export function CustomerDashboardPage() {
   const recentWorkflows = workflows.slice(0, 5);
   const orders = ordersQuery.data?.orders ?? [];
 
-  const profileError =
-    profileQuery.error instanceof ApiClientError ? profileQuery.error : null;
   const workflowsError =
     workflowsQuery.error instanceof ApiClientError ? workflowsQuery.error : null;
   const ordersError =
@@ -35,70 +51,75 @@ export function CustomerDashboardPage() {
 
   return (
     <div className={styles.stack}>
-      <Card>
-        <div className={styles.welcomeBanner}>
-          <div>
-            {profileQuery.isLoading ? (
-              <LoadingState label="Loading your profile..." />
-            ) : profileError ? (
-              <ErrorState
-                title="Unable to load profile"
-                message={profileError.message}
-                correlationId={profileError.correlationId}
-                onRetry={() => void profileQuery.refetch()}
-              />
-            ) : (
-              <>
-                <h1 className={styles.welcomeTitle}>
-                  Welcome back, {profileQuery.data?.name ?? "Customer"}
-                </h1>
-                <p className={styles.welcomeSubtitle}>
-                  Submit support requests, track resolution progress, and review your
-                  recent orders.
-                </p>
-              </>
-            )}
-          </div>
+      <PageHeader
+        eyebrow="Customer Portal"
+        title={
+          profileQuery.data
+            ? `Welcome back, ${profileQuery.data.name}`
+            : "Customer Dashboard"
+        }
+        description="Submit support requests, track active investigations, respond to clarifications, and review your recent orders."
+        actions={
           <Link to="/customer/requests/new">
             <Button variant="primary">
-              <Plus size={16} aria-hidden="true" />
-              <span>Create Support Request</span>
+              <PlusCircle size={16} aria-hidden="true" />
+              <span>New Support Request</span>
             </Button>
           </Link>
-        </div>
-      </Card>
+        }
+      />
 
-      <section aria-label="Support request summary" className={styles.summaryGrid}>
-        <div className={styles.statCard}>
-          <p className={styles.statLabel}>Total Requests</p>
-          <p className={styles.statValue} data-testid="stat-total">
-            {workflowsQuery.isLoading ? "—" : counts.total}
-          </p>
-        </div>
-        <div className={styles.statCard}>
-          <p className={styles.statLabel}>In Progress</p>
-          <p className={styles.statValue} data-testid="stat-in-progress">
-            {workflowsQuery.isLoading ? "—" : counts.inProgress}
-          </p>
-        </div>
-        <div className={styles.statCard}>
-          <p className={styles.statLabel}>Awaiting Your Response</p>
-          <p className={styles.statValue} data-testid="stat-awaiting-response">
-            {workflowsQuery.isLoading ? "—" : counts.awaitingResponse}
-          </p>
-        </div>
-        <div className={styles.statCard}>
-          <p className={styles.statLabel}>Resolved</p>
-          <p className={styles.statValue} data-testid="stat-resolved">
-            {workflowsQuery.isLoading ? "—" : counts.resolved}
-          </p>
-        </div>
-      </section>
+      {workflowsError ? (
+        <ErrorState
+          title="Unable to load support metrics"
+          message={workflowsError.message}
+          correlationId={workflowsError.correlationId}
+          onRetry={() => void workflowsQuery.refetch()}
+        />
+      ) : (
+        <section aria-label="Support request summary" className={styles.summaryGrid}>
+          <StatCard
+            label="Total Requests"
+            value={counts.total}
+            hint="In recent loaded history"
+            icon={<Inbox size={16} />}
+            loading={workflowsQuery.isLoading}
+            valueTestId="stat-total"
+          />
+          <StatCard
+            label="In Progress"
+            value={counts.inProgress}
+            hint="Active or under review"
+            icon={<Clock size={16} />}
+            tone="accent"
+            loading={workflowsQuery.isLoading}
+            valueTestId="stat-in-progress"
+          />
+          <StatCard
+            label="Awaiting Response"
+            value={counts.awaitingResponse}
+            hint="Clarification requested"
+            icon={<MessageSquareWarning size={16} />}
+            tone="warning"
+            loading={workflowsQuery.isLoading}
+            valueTestId="stat-awaiting-response"
+          />
+          <StatCard
+            label="Resolved"
+            value={counts.resolved}
+            hint="Completed workflows"
+            icon={<CheckCircle2 size={16} />}
+            tone="success"
+            loading={workflowsQuery.isLoading}
+            valueTestId="stat-resolved"
+          />
+        </section>
+      )}
 
       <div className={styles.twoCol}>
         <Card
           title="Recent Support Requests"
-          subtitle="Latest support workflows and resolution status."
+          subtitle="Your latest support cases and current status."
           actions={
             <Link to="/customer/requests">
               <Button variant="ghost" size="sm">
@@ -112,20 +133,23 @@ export function CustomerDashboardPage() {
             <LoadingState label="Loading recent requests..." />
           ) : workflowsError ? (
             <ErrorState
-              title="Unable to load support requests"
+              title="Unable to load recent requests"
               message={workflowsError.message}
               correlationId={workflowsError.correlationId}
               onRetry={() => void workflowsQuery.refetch()}
             />
           ) : recentWorkflows.length === 0 ? (
-            <div className={styles.emptyState}>
-              <p style={{ margin: 0 }}>You have not submitted any support requests yet.</p>
-              <Link to="/customer/requests/new">
-                <Button variant="secondary" size="sm">
-                  Create Support Request
-                </Button>
-              </Link>
-            </div>
+            <EmptyState
+              title="You have not submitted any support requests yet."
+              description="Need help with an order, refund, or delivery? Start a request and ResolveAI will investigate."
+              action={
+                <Link to="/customer/requests/new">
+                  <Button variant="secondary" size="sm">
+                    Create Support Request
+                  </Button>
+                </Link>
+              }
+            />
           ) : (
             <ul className={styles.list}>
               {recentWorkflows.map((wf) => {
@@ -134,7 +158,12 @@ export function CustomerDashboardPage() {
                   <li key={wf.thread_id} className={styles.listItem}>
                     <div className={styles.itemPrimary}>
                       <span className={styles.itemTitle}>
-                        Request #{wf.thread_id.slice(0, 8)}
+                        {formatWorkflowReference(
+                          wf.workflow_reference,
+                          wf.thread_id,
+                          "Request #",
+                          8,
+                        )}
                       </span>
                       <span className={styles.itemMeta}>
                         Updated {formatIsoDate(wf.updated_at)}
@@ -159,7 +188,7 @@ export function CustomerDashboardPage() {
 
         <Card
           title="Recent Orders"
-          subtitle="Your most recent orders eligible for support."
+          subtitle="Your 5 most recent orders eligible for support."
         >
           {ordersQuery.isLoading ? (
             <LoadingState label="Loading recent orders..." />
@@ -171,9 +200,11 @@ export function CustomerDashboardPage() {
               onRetry={() => void ordersQuery.refetch()}
             />
           ) : orders.length === 0 ? (
-            <div className={styles.emptyState}>
-              <p style={{ margin: 0 }}>No orders found for your account.</p>
-            </div>
+            <EmptyState
+              icon={<Package size={18} />}
+              title="No orders found for your account."
+              description="Orders placed with your account will appear here for quick reference."
+            />
           ) : (
             <ul className={styles.list}>
               {orders.map((order) => (
@@ -183,7 +214,7 @@ export function CustomerDashboardPage() {
                       <Package
                         size={14}
                         aria-hidden="true"
-                        style={{ marginRight: "0.35rem", verticalAlign: "middle" }}
+                        className={styles.inlineIcon}
                       />
                       Order #{order.order_id}
                     </span>

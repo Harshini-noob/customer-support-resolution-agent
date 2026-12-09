@@ -708,3 +708,49 @@ async def test_case_l_e2e_workflow_reaches_awaiting_approval_without_execution(
         select(AuditEvent).where(AuditEvent.workflow_id == out.thread_id)
     ).all()
     assert not any("execution" in a.event_type for a in audits)
+
+
+@pytest.mark.anyio
+async def test_active_return_business_rule_violation_uses_deterministic_ineligible_fast_path(
+    db_session: Session,
+) -> None:
+    """Orders with an active return must set rv.ineligible=True and use the zero-LLM fast path."""
+    from app.db.models import Return, ReturnStatus
+
+    cust, order, item = _seed_order(db_session, payments=[(PaymentStatus.CAPTURED, 150000, 0)])
+    db_session.add(
+        Return(
+            order_id=order.id,
+            status=ReturnStatus.RECEIVED,
+        )
+    )
+    db_session.flush()
+
+    class _FailIfCalledLLM(_ScriptedPolicyLLM):
+        async def generate_structured(self, *args, **kwargs):
+            raise AssertionError("LLM must not be called when POL-REF-001 is deterministically ineligible")
+
+    nodes = _make_nodes(
+        db_session,
+        PolicyAgent(_FailIfCalledLLM(_ret_only_llm_payload()), _FakePolicyRegistry([_ref_ev_balance()])),
+    )
+    rv = nodes._build_refund_verification_context(
+        customer_id=cust.id,
+        order_id=order.id,
+        raw_items=[{"order_item_id": item.id, "quantity": 1}],
+    )
+    assert rv.ineligible is True
+    assert rv.calculation_succeeded is False
+    assert rv.failure_reason and "already has an active return" in rv.failure_reason.lower()
+
+    pol_res = await nodes._policy_agent.run(
+        PolicyAgentRequest(
+            customer_request="Requesting refund for this order item.",
+            verified_facts=[f"Order #{order.id} delivered_at={order.delivered_at.isoformat()}."],
+            requested_categories=[PolicyCategory.REFUND],
+            refund_verification=rv,
+        )
+    )
+    assert pol_res.status.value == "assessed"
+    by_id = {a.policy_id: a for a in pol_res.assessments}
+    assert by_id["POL-REF-001"].eligibility_interpretation == PolicyEligibilityInterpretation.INELIGIBLE

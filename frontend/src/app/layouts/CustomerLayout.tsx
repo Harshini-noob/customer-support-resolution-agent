@@ -1,8 +1,63 @@
-import { LifeBuoy, LogOut } from "lucide-react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { Badge, Button } from "@/components";
+import {
+  Inbox,
+  LayoutDashboard,
+  LifeBuoy,
+  PlusCircle,
+} from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/features/auth/AuthContext";
-import styles from "./Layout.module.css";
+import {
+  AppShell,
+  type AppShellBreadcrumb,
+  type AppShellNavItem,
+} from "./AppShell";
+
+const CUSTOMER_NAV_ITEMS: readonly AppShellNavItem[] = [
+  {
+    to: "/customer",
+    label: "Dashboard",
+    icon: <LayoutDashboard size={18} />,
+    end: true,
+  },
+  {
+    to: "/customer/requests",
+    label: "My Requests",
+    icon: <Inbox size={18} />,
+    end: true,
+  },
+  {
+    to: "/customer/requests/new",
+    label: "New Request",
+    icon: <PlusCircle size={18} />,
+  },
+];
+
+function resolveCustomerBreadcrumbs(
+  pathname: string,
+): readonly AppShellBreadcrumb[] {
+  const base: AppShellBreadcrumb = { label: "Customer Portal", to: "/customer" };
+  if (pathname === "/customer" || pathname === "/customer/") {
+    return [base, { label: "Dashboard" }];
+  }
+  if (pathname === "/customer/requests") {
+    return [base, { label: "My Requests" }];
+  }
+  if (pathname === "/customer/requests/new") {
+    return [
+      base,
+      { label: "My Requests", to: "/customer/requests" },
+      { label: "New Request" },
+    ];
+  }
+  if (pathname.startsWith("/customer/requests/")) {
+    return [
+      base,
+      { label: "My Requests", to: "/customer/requests" },
+      { label: "Request Details" },
+    ];
+  }
+  return [base];
+}
 
 export function CustomerLayout() {
   const { account, logout } = useAuth();
@@ -14,70 +69,16 @@ export function CustomerLayout() {
   }
 
   return (
-    <div className={styles.shell}>
-      <header className={styles.header}>
-        <div className={styles.headerInner}>
-          <div className={styles.brandGroup}>
-            <Link to="/customer" className={styles.brand}>
-              <LifeBuoy size={20} aria-hidden="true" />
-              <span>ResolveAI</span>
-            </Link>
-            <Badge variant="info">Customer Portal</Badge>
-          </div>
-          <nav className={styles.nav} aria-label="Customer navigation">
-            <NavLink
-              to="/customer"
-              end
-              className={({ isActive }) =>
-                [styles.navLink, isActive ? styles.navLinkActive : ""]
-                  .filter(Boolean)
-                  .join(" ")
-              }
-            >
-              Dashboard
-            </NavLink>
-            <NavLink
-              to="/customer/requests"
-              end
-              className={({ isActive }) =>
-                [styles.navLink, isActive ? styles.navLinkActive : ""]
-                  .filter(Boolean)
-                  .join(" ")
-              }
-            >
-              My Requests
-            </NavLink>
-            <NavLink
-              to="/customer/requests/new"
-              className={({ isActive }) =>
-                [styles.navLink, isActive ? styles.navLinkActive : ""]
-                  .filter(Boolean)
-                  .join(" ")
-              }
-            >
-              New Request
-            </NavLink>
-            {account ? (
-              <span
-                style={{
-                  fontSize: "var(--text-xs)",
-                  color: "var(--color-text-muted)",
-                  padding: "0 var(--space-2)",
-                }}
-              >
-                {account.email}
-              </span>
-            ) : null}
-            <Button variant="ghost" size="sm" onClick={handleLogout}>
-              <LogOut size={15} aria-hidden="true" />
-              <span>Sign Out</span>
-            </Button>
-          </nav>
-        </div>
-      </header>
-      <main className={styles.main}>
-        <Outlet />
-      </main>
-    </div>
+    <AppShell
+      brandHomeTo="/customer"
+      brandIcon={<LifeBuoy size={18} />}
+      workspaceLabel="Customer Portal"
+      workspaceBadgeVariant="info"
+      navItems={CUSTOMER_NAV_ITEMS}
+      navAriaLabel="Customer navigation"
+      resolveBreadcrumbs={resolveCustomerBreadcrumbs}
+      accountEmail={account?.email}
+      onSignOut={handleLogout}
+    />
   );
 }

@@ -73,6 +73,7 @@ export interface CustomerOrdersListResponse {
 
 export interface CustomerWorkflowSummary {
   thread_id: string;
+  workflow_reference?: string | null;
   current_stage: string;
   workflow_status: WorkflowStatus;
   needs_information: boolean;
@@ -130,6 +131,7 @@ export interface CustomerProposedResolution {
 
 export interface CustomerWorkflowDetail {
   thread_id: string;
+  workflow_reference?: string | null;
   customer_request?: string | null;
   current_stage: string;
   workflow_status: WorkflowStatus;
@@ -152,6 +154,7 @@ export interface CustomerWorkflowRespondRequest {
 
 export interface ReviewerWorkflowQueueItem {
   thread_id: string;
+  workflow_reference?: string | null;
   approval_id: string;
   customer_id: number;
   resolution_type: string;
@@ -200,6 +203,7 @@ export interface ReviewerExecutionSummary {
 
 export interface ReviewerWorkflowDetail {
   thread_id: string;
+  workflow_reference?: string | null;
   customer_id: number;
   customer_name: string | null;
   customer_request: string | null;
@@ -231,5 +235,6 @@ export interface ReviewerAuditEvent {
 
 export interface ReviewerAuditListResponse {
   thread_id: string;
+  workflow_reference?: string | null;
   events: ReviewerAuditEvent[];
 }

@@ -4,18 +4,20 @@ import styles from "./Layout.module.css";
 
 export function PublicLayout() {
   return (
-    <div className={styles.shell}>
-      <header className={styles.header}>
-        <div className={styles.headerInner}>
+    <div className={styles.publicShell}>
+      <header className={styles.publicHeader}>
+        <div className={styles.publicHeaderInner}>
           <Link to="/login" className={styles.brand}>
-            <ShieldCheck size={20} aria-hidden="true" />
+            <span className={styles.brandMark} aria-hidden="true">
+              <ShieldCheck size={18} />
+            </span>
             <span>ResolveAI</span>
           </Link>
-          <nav className={styles.nav} aria-label="Portal navigation">
-            <Link to="/customer/requests" className={styles.navLink}>
+          <nav className={styles.publicNav} aria-label="Portal navigation">
+            <Link to="/customer/requests" className={styles.publicNavLink}>
               Customer Portal
             </Link>
-            <Link to="/reviewer/queue" className={styles.navLink}>
+            <Link to="/reviewer/queue" className={styles.publicNavLink}>
               Reviewer Operations
             </Link>
           </nav>

@@ -103,6 +103,7 @@ class CustomerWorkflowSummaryResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     thread_id: str
+    workflow_reference: str | None = None
     current_stage: WorkflowStage
     workflow_status: WorkflowStatus
     needs_information: bool
@@ -126,6 +127,7 @@ class CustomerWorkflowDetailResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     thread_id: str
+    workflow_reference: str | None = None
     customer_request: str | None = None
     current_stage: WorkflowStage
     workflow_status: WorkflowStatus
@@ -168,6 +170,7 @@ def to_customer_workflow_summary(
     """Project WorkflowExecutionResult into a customer-safe list item."""
     return CustomerWorkflowSummaryResponse(
         thread_id=result.thread_id,
+        workflow_reference=result.workflow_reference,
         current_stage=result.current_stage,
         workflow_status=result.workflow_status,
         needs_information=result.workflow_status == WorkflowStatus.NEEDS_INFORMATION,
@@ -263,6 +266,7 @@ def to_customer_workflow_detail(
 
     return CustomerWorkflowDetailResponse(
         thread_id=result.thread_id,
+        workflow_reference=result.workflow_reference,
         customer_request=result.customer_request,
         current_stage=result.current_stage,
         workflow_status=result.workflow_status,

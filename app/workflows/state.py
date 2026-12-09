@@ -131,6 +131,7 @@ class SupportWorkflowState(TypedDict, total=False):
     """
 
     thread_id: str
+    workflow_reference: str | None = None
     customer_id: int
     customer_request: str
     order_id: int | None
@@ -167,6 +168,7 @@ class WorkflowExecutionResult(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     thread_id: str
+    workflow_reference: str | None = None
     customer_id: int
     customer_request: str | None = None
     resumed: bool

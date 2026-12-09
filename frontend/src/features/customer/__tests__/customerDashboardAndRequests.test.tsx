@@ -10,6 +10,7 @@ import { LoginPage } from "@/features/auth/LoginPage";
 import { ProtectedRouteBoundary } from "@/features/auth/ProtectedRouteBoundary";
 import { CustomerDashboardPage } from "@/features/customer/CustomerDashboardPage";
 import { CustomerRequestsPage } from "@/features/customer/CustomerRequestsPage";
+import { getCustomerStageLabel } from "@/features/customer/customerFormatters";
 import type {
   AuthenticatedAccount,
   CustomerOrdersListResponse,
@@ -325,5 +326,78 @@ describe("Customer Dashboard and Requests List", () => {
       expect(router.state.location.pathname).toBe("/login");
     });
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
+  });
+
+  it("filters currently loaded requests by search and status on /customer/requests", async () => {
+    const account = makeCustomerAccount(4, "filter@example.com");
+    const profile: CustomerProfile = {
+      customer_id: 400,
+      name: "Meera Kapoor",
+      email: "filter@example.com",
+      created_at: "2026-11-01T10:00:00Z",
+    };
+    const workflows: CustomerWorkflowListResponse = {
+      workflows: [
+        {
+          thread_id: "thr_alpha111",
+          current_stage: "investigate",
+          workflow_status: "running",
+          needs_information: false,
+          started_at: "2026-12-01T10:00:00Z",
+          updated_at: "2026-12-01T10:05:00Z",
+        },
+        {
+          thread_id: "thr_beta2222",
+          current_stage: "completed",
+          workflow_status: "completed",
+          needs_information: false,
+          started_at: "2026-12-02T10:00:00Z",
+          updated_at: "2026-12-02T10:05:00Z",
+        },
+      ],
+      limit: 10,
+      offset: 0,
+    };
+
+    await loginAsCustomer(account, profile, workflows, {
+      orders: [],
+      limit: 5,
+      offset: 0,
+    });
+
+    const user = userEvent.setup();
+    const { router } = renderCustomerApp("/login");
+
+    await user.type(screen.getByLabelText("Email address"), "filter@example.com");
+    await user.type(screen.getByLabelText("Password"), "ValidPass!123");
+    await user.click(screen.getByRole("button", { name: "Sign In" }));
+
+    expect(await screen.findByText("Welcome back, Meera Kapoor")).toBeInTheDocument();
+    await router.navigate("/customer/requests");
+
+    expect(await screen.findByText("Request #thr_alpha111")).toBeInTheDocument();
+    expect(screen.getByText("Request #thr_beta2222")).toBeInTheDocument();
+    expect(screen.getByText("Investigation")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Search loaded requests"), "beta");
+    expect(screen.queryByText("Request #thr_alpha111")).not.toBeInTheDocument();
+    expect(screen.getByText("Request #thr_beta2222")).toBeInTheDocument();
+
+    await user.selectOptions(
+      screen.getByLabelText("Status (loaded page)"),
+      "needs_information",
+    );
+    expect(
+      screen.getByText("No requests on this page match your filter."),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole("button", { name: "Clear filters" })[0]!);
+    expect(screen.getByText("Request #thr_alpha111")).toBeInTheDocument();
+    expect(screen.getByText("Request #thr_beta2222")).toBeInTheDocument();
+  });
+
+  it("renders human-readable Escalated label for both escalated and escalation stages", () => {
+    expect(getCustomerStageLabel("escalated")).toBe("Escalated");
+    expect(getCustomerStageLabel("escalation")).toBe("Escalated");
   });
 });

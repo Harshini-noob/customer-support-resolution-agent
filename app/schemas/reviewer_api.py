@@ -50,6 +50,7 @@ class ReviewerWorkflowQueueItem(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     thread_id: str
+    workflow_reference: str | None = None
     approval_id: str
     customer_id: int
     resolution_type: str
@@ -106,6 +107,7 @@ class ReviewerWorkflowDetailResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     thread_id: str
+    workflow_reference: str | None = None
     customer_id: int
     customer_name: str | None = None
     customer_request: str | None = None
@@ -145,12 +147,18 @@ class ReviewerAuditListResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     thread_id: str
+    workflow_reference: str | None = None
     events: list[ReviewerAuditEventResponse]
 
 
-def to_reviewer_queue_item(record: ApprovalRequest) -> ReviewerWorkflowQueueItem:
+def to_reviewer_queue_item(
+    record: ApprovalRequest,
+    *,
+    workflow_reference: str | None = None,
+) -> ReviewerWorkflowQueueItem:
     return ReviewerWorkflowQueueItem(
         thread_id=record.workflow_id,
+        workflow_reference=workflow_reference,
         approval_id=record.approval_id,
         customer_id=record.customer_id,
         resolution_type=record.resolution_type,
@@ -240,6 +248,7 @@ def to_reviewer_workflow_detail(
 
     return ReviewerWorkflowDetailResponse(
         thread_id=result.thread_id,
+        workflow_reference=result.workflow_reference,
         customer_id=result.customer_id,
         customer_name=customer_name,
         customer_request=result.customer_request,

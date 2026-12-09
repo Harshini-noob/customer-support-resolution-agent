@@ -21,6 +21,7 @@ from app.integrations import (
 )
 from app.llm import get_llm_provider
 from app.policies.embeddings import create_embedding_provider
+from app.repositories.workflow_reference_repository import WorkflowReferenceRepository
 from app.services.audit_service import AuditService
 from app.services.dependencies import create_repository_bundle
 from app.services.human_approval_service import HumanApprovalService
@@ -66,6 +67,7 @@ async def get_support_workflow_service(
     eligibility_service = ReturnEligibilityService(repo_bundle)
     refund_service = RefundCalculationService(repo_bundle)
     audit_service = AuditService(session)
+    workflow_ref_repo = WorkflowReferenceRepository(session)
     reconciliation_service = RefundReconciliationService(session, audit_service=audit_service)
     approval_service = HumanApprovalService(session, audit_service=audit_service)
     risk_service = RiskAssessmentService()
@@ -119,4 +121,5 @@ async def get_support_workflow_service(
             eligibility_service=eligibility_service,
             refund_service=refund_service,
             reconciliation_service=reconciliation_service,
+            workflow_ref_repo=workflow_ref_repo,
         )

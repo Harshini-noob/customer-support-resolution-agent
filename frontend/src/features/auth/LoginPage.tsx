@@ -1,10 +1,11 @@
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Button, Card, ErrorState, Input } from "@/components";
 import { useAuth } from "@/features/auth/AuthContext";
 import { ApiClientError } from "@/lib/apiClient";
 import type { AccountRole } from "@/types/api";
+import styles from "./LoginPage.module.css";
 
 interface LocationState {
   from?: { pathname?: string; search?: string };
@@ -114,11 +115,19 @@ export function LoginPage() {
       title="Sign in to ResolveAI"
       subtitle="Enter your account credentials to access your workspace."
     >
-      <form
-        onSubmit={handleSubmit}
-        noValidate
-        style={{ display: "grid", gap: "1rem" }}
-      >
+      <div className={styles.brandBanner}>
+        <span className={styles.brandIcon} aria-hidden="true">
+          <ShieldCheck size={20} />
+        </span>
+        <div>
+          <p className={styles.brandName}>ResolveAI Workspace</p>
+          <p className={styles.brandTagline}>
+            Policy-grounded customer resolution &amp; review
+          </p>
+        </div>
+      </div>
+
+      <form onSubmit={handleSubmit} noValidate className={styles.form}>
         {submitError ? (
           <ErrorState
             title="Authentication failed"
@@ -143,7 +152,7 @@ export function LoginPage() {
           }}
         />
 
-        <div style={{ position: "relative" }}>
+        <div className={styles.passwordWrap}>
           <Input
             label="Password"
             type={showPassword ? "text" : "password"}
@@ -153,7 +162,7 @@ export function LoginPage() {
             value={password}
             error={passwordError}
             disabled={isAuthenticating}
-            style={{ paddingRight: "2.75rem" }}
+            className={styles.passwordInput}
             onChange={(e) => {
               setPassword(e.target.value);
               if (passwordError) setPasswordError(undefined);
@@ -165,21 +174,7 @@ export function LoginPage() {
             aria-label={showPassword ? "Hide password" : "Show password"}
             aria-pressed={showPassword}
             disabled={isAuthenticating}
-            style={{
-              position: "absolute",
-              right: "0.5rem",
-              top: "2.05rem",
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: "2rem",
-              height: "2rem",
-              border: "none",
-              background: "transparent",
-              color: "var(--color-text-secondary)",
-              cursor: "pointer",
-              borderRadius: "var(--radius-sm)",
-            }}
+            className={styles.passwordToggle}
           >
             {showPassword ? (
               <EyeOff size={16} aria-hidden="true" />
@@ -194,6 +189,7 @@ export function LoginPage() {
           variant="primary"
           loading={isAuthenticating}
           disabled={isAuthenticating}
+          className={styles.submitButton}
         >
           {isAuthenticating ? "Signing in..." : "Sign In"}
         </Button>

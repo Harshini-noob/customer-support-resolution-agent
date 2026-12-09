@@ -2,6 +2,7 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import { Button, Card, ErrorState, LoadingState } from "@/components";
 import { useAuth } from "@/features/auth/AuthContext";
 import type { AccountRole } from "@/types/api";
+import styles from "./ProtectedRouteBoundary.module.css";
 
 export interface ProtectedRouteBoundaryProps {
   requiredRole: AccountRole;
@@ -30,9 +31,9 @@ export function ProtectedRouteBoundary({
   if (account.role !== requiredRole) {
     const homePath = getWorkspaceHome(account.role);
     return (
-      <div style={{ maxWidth: "40rem", margin: "3rem auto", padding: "0 1rem" }}>
+      <div className={styles.restrictedWrap}>
         <Card title="Workspace Access Restricted">
-          <div style={{ display: "grid", gap: "1rem" }}>
+          <div className={styles.restrictedBody}>
             <ErrorState
               title="Access denied (403)"
               message={`Your account role (${account.role}) cannot access the ${requiredRole} workspace.`}

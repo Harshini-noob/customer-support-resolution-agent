@@ -8,6 +8,7 @@
 }
 
 .spinner {
+  flex-shrink: 0;
   animation: spin 1s linear infinite;
   color: var(--color-primary);
 }

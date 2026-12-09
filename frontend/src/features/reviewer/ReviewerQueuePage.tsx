@@ -1,10 +1,22 @@
 import { ShieldAlert } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Badge, Button, Card, ErrorState, LoadingState } from "@/components";
+import {
+  Badge,
+  Button,
+  Card,
+  DataTable,
+  EmptyState,
+  ErrorState,
+  Input,
+  LoadingState,
+  PageHeader,
+  type DataTableColumn,
+} from "@/components";
 import {
   formatIsoDate,
   formatMinorCurrency,
+  formatWorkflowReference,
 } from "@/features/customer/customerFormatters";
 import {
   getApprovalStatusVariant,
@@ -12,7 +24,7 @@ import {
 } from "@/features/reviewer/reviewerFormatters";
 import { useReviewerWorkflows } from "@/features/reviewer/useReviewerQueries";
 import { ApiClientError } from "@/lib/apiClient";
-import type { ApprovalStatus } from "@/types/api";
+import type { ApprovalStatus, ReviewerWorkflowQueueItem } from "@/types/api";
 import styles from "./ReviewerPages.module.css";
 
 const PAGE_SIZE = 10;
@@ -23,6 +35,7 @@ export function ReviewerQueuePage() {
 
   const [statusFilter, setStatusFilter] = useState<ApprovalStatus | "">("");
   const [riskFilter, setRiskFilter] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(0);
 
   const offset = page * PAGE_SIZE;
@@ -39,161 +52,228 @@ export function ReviewerQueuePage() {
   const error =
     queueQuery.error instanceof ApiClientError ? queueQuery.error : null;
 
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter(
+      (item) =>
+        (item.workflow_reference ?? "").toLowerCase().includes(q) ||
+        item.thread_id.toLowerCase().includes(q) ||
+        `customer #${item.customer_id}`.toLowerCase().includes(q) ||
+        item.resolution_type.toLowerCase().includes(q),
+    );
+  }, [items, searchQuery]);
+
+  const columns: DataTableColumn<ReviewerWorkflowQueueItem>[] = [
+    {
+      key: "workflow",
+      header: "Workflow",
+      mono: true,
+      render: (item) => {
+        const isHighRisk = item.risk_level.toLowerCase() === "high";
+        return (
+          <span>
+            {isHighRisk ? (
+              <ShieldAlert
+                size={14}
+                aria-hidden="true"
+                className={`${styles.inlineIcon} ${styles.dangerIcon}`}
+              />
+            ) : null}
+            {formatWorkflowReference(item.workflow_reference, item.thread_id, "")}
+          </span>
+        );
+      },
+    },
+    {
+      key: "customer",
+      header: "Customer",
+      render: (item) => `Customer #${item.customer_id}`,
+    },
+    {
+      key: "resolution",
+      header: "Resolution",
+      render: (item) => item.resolution_type,
+    },
+    {
+      key: "amount",
+      header: "Amount",
+      align: "right",
+      tabular: true,
+      render: (item) =>
+        item.amount_minor != null && item.currency
+          ? formatMinorCurrency(item.amount_minor, item.currency)
+          : "—",
+    },
+    {
+      key: "risk",
+      header: "Risk",
+      render: (item) => (
+        <Badge variant={getRiskLevelVariant(item.risk_level)}>
+          {item.risk_level}
+        </Badge>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (item) => (
+        <Badge variant={getApprovalStatusVariant(item.approval_status)}>
+          {item.approval_status}
+        </Badge>
+      ),
+    },
+    {
+      key: "created",
+      header: "Created",
+      tabular: true,
+      render: (item) => formatIsoDate(item.created_at),
+    },
+  ];
+
   return (
-    <Card
-      title="Approval Queue"
-      subtitle="Filter and inspect workflows requiring reviewer oversight."
-    >
-      <div className={styles.filterBar}>
-        <div className={styles.filterGroup}>
-          <label htmlFor={statusFilterId} className={styles.filterLabel}>
-            Approval Status
-          </label>
-          <select
-            id={statusFilterId}
-            className={styles.select}
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value as ApprovalStatus | "");
-              setPage(0);
-            }}
-          >
-            <option value="">All statuses</option>
-            <option value="pending">Pending</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-            <option value="expired">Expired</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
+    <div className={styles.stack}>
+      <PageHeader
+        eyebrow="Reviewer Operations"
+        title="Approval Queue"
+        description="Filter and inspect workflows requiring human authorization."
+      />
+
+      <Card>
+        <div className={styles.filterBar}>
+          <div className={styles.searchField}>
+            <Input
+              label="Search loaded page"
+              type="search"
+              placeholder="Filter by workflow ID, customer, or resolution..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+
+          <div className={styles.filterGroup}>
+            <label htmlFor={statusFilterId} className={styles.filterLabel}>
+              Approval Status
+            </label>
+            <select
+              id={statusFilterId}
+              className={styles.select}
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value as ApprovalStatus | "");
+                setPage(0);
+              }}
+            >
+              <option value="">All statuses</option>
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+              <option value="expired">Expired</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+
+          <div className={styles.filterGroup}>
+            <label htmlFor={riskFilterId} className={styles.filterLabel}>
+              Risk Level
+            </label>
+            <select
+              id={riskFilterId}
+              className={styles.select}
+              value={riskFilter}
+              onChange={(e) => {
+                setRiskFilter(e.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="">All risk levels</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
         </div>
 
-        <div className={styles.filterGroup}>
-          <label htmlFor={riskFilterId} className={styles.filterLabel}>
-            Risk Level
-          </label>
-          <select
-            id={riskFilterId}
-            className={styles.select}
-            value={riskFilter}
-            onChange={(e) => {
-              setRiskFilter(e.target.value);
-              setPage(0);
-            }}
-          >
-            <option value="">All risk levels</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-          </select>
-        </div>
-      </div>
-
-      {queueQuery.isLoading ? (
-        <LoadingState label="Loading approval queue..." />
-      ) : error ? (
-        <ErrorState
-          title="Unable to load approval queue"
-          message={error.message}
-          correlationId={error.correlationId}
-          onRetry={() => void queueQuery.refetch()}
-        />
-      ) : items.length === 0 ? (
-        <p style={{ margin: 0, color: "var(--color-text-secondary)", fontSize: "var(--text-sm)" }}>
-          No workflows match the selected filters.
+        <p className={styles.scopeNote}>
+          Approval status and risk filters query the server; text search filters
+          only the {items.length} record{items.length === 1 ? "" : "s"} on page{" "}
+          {page + 1}.
         </p>
-      ) : (
-        <>
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th scope="col">Workflow</th>
-                  <th scope="col">Customer</th>
-                  <th scope="col">Resolution</th>
-                  <th scope="col">Amount</th>
-                  <th scope="col">Risk</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Created</th>
-                  <th scope="col">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item) => {
-                  const isHighRisk = item.risk_level.toLowerCase() === "high";
-                  return (
-                    <tr
-                      key={item.approval_id}
-                      className={isHighRisk ? styles.highRiskRow : undefined}
-                    >
-                      <td className={styles.mono}>
-                        {isHighRisk ? (
-                          <ShieldAlert
-                            size={14}
-                            aria-hidden="true"
-                            style={{
-                              marginRight: "0.25rem",
-                              verticalAlign: "middle",
-                              color: "var(--color-danger)",
-                            }}
-                          />
-                        ) : null}
-                        {item.thread_id}
-                      </td>
-                      <td>Customer #{item.customer_id}</td>
-                      <td>{item.resolution_type}</td>
-                      <td>
-                        {item.amount_minor != null && item.currency
-                          ? formatMinorCurrency(item.amount_minor, item.currency)
-                          : "—"}
-                      </td>
-                      <td>
-                        <Badge variant={getRiskLevelVariant(item.risk_level)}>
-                          {item.risk_level}
-                        </Badge>
-                      </td>
-                      <td>
-                        <Badge variant={getApprovalStatusVariant(item.approval_status)}>
-                          {item.approval_status}
-                        </Badge>
-                      </td>
-                      <td>{formatIsoDate(item.created_at)}</td>
-                      <td>
-                        <Link to={`/reviewer/workflows/${item.thread_id}`}>
-                          <Button variant="secondary" size="sm">
-                            Inspect
-                          </Button>
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
 
-          <div className={styles.paginationBar}>
-            <span>Page {page + 1}</span>
-            <div className={styles.paginationButtons}>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={!hasPrevious}
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-              >
-                Previous
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={!hasNext}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
+        {queueQuery.isLoading ? (
+          <LoadingState label="Loading approval queue..." />
+        ) : error ? (
+          <ErrorState
+            title="Unable to load approval queue"
+            message={error.message}
+            correlationId={error.correlationId}
+            onRetry={() => void queueQuery.refetch()}
+          />
+        ) : items.length === 0 ? (
+          <EmptyState
+            title="No workflows match the selected filters."
+            description="Adjust status or risk level filters to inspect other approval records."
+          />
+        ) : (
+          <>
+            <DataTable
+              columns={columns}
+              rows={filteredItems}
+              getRowKey={(item) => item.approval_id}
+              ariaLabel="Approval queue"
+              getRowClassName={(item) =>
+                item.risk_level.toLowerCase() === "high"
+                  ? styles.highRiskRow
+                  : undefined
+              }
+              emptyState={
+                <EmptyState
+                  title="No workflows on this page match your search."
+                  description="Clear the text search or check another page."
+                  action={
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setSearchQuery("")}
+                    >
+                      Clear search
+                    </Button>
+                  }
+                />
+              }
+              rowActions={(item) => (
+                <Link to={`/reviewer/workflows/${item.thread_id}`}>
+                  <Button variant="secondary" size="sm">
+                    Inspect
+                  </Button>
+                </Link>
+              )}
+            />
+
+            <div className={styles.paginationBar}>
+              <span>Page {page + 1}</span>
+              <div className={styles.paginationButtons}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={!hasPrevious}
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={!hasNext}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Next
+                </Button>
+              </div>
             </div>
-          </div>
-        </>
-      )}
-    </Card>
+          </>
+        )}
+      </Card>
+    </div>
   );
 }

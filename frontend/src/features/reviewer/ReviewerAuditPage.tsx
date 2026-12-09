@@ -5,8 +5,10 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   ErrorState,
   LoadingState,
+  PageHeader,
   type BadgeVariant,
 } from "@/components";
 import { formatIsoDate } from "@/features/customer/customerFormatters";
@@ -133,6 +135,21 @@ function classifyAuditEvent(event: ReviewerAuditEvent): AuditClassification {
         variant: status === "succeeded" ? "success" : "info",
       };
     }
+    case "refund_reconciled":
+    case "refund_reconciliation_succeeded":
+      return {
+        stage: "Refund Reconciliation",
+        label: "Refund Reconciled",
+        outcome: String(meta.status ?? "reconciled"),
+        variant: "success",
+      };
+    case "refund_reconciliation_failed":
+      return {
+        stage: "Refund Reconciliation",
+        label: "Refund Reconciliation Failed",
+        outcome: String(meta.status ?? "failed"),
+        variant: "danger",
+      };
     default:
       return {
         stage: "Workflow Lifecycle",
@@ -220,92 +237,113 @@ export function ReviewerAuditPage() {
   }
 
   return (
-    <Card
-      title="Workflow Audit Trail"
-      subtitle={`Thread ID: ${auditQuery.data?.thread_id ?? threadId ?? "unknown"}`}
-      actions={
-        <Link to={`/reviewer/workflows/${threadId ?? ""}`}>
-          <Button variant="secondary" size="sm">
-            Back to Workflow
-          </Button>
-        </Link>
-      }
-    >
-      <div className={styles.filterBar}>
-        <div className={styles.filterGroup}>
-          <label htmlFor={eventTypeSelectId} className={styles.filterLabel}>
-            Event Type
-          </label>
-          <select
-            id={eventTypeSelectId}
-            className={styles.select}
-            value={eventTypeFilter}
-            onChange={(e) => setEventTypeFilter(e.target.value)}
-          >
-            <option value="">All event types</option>
-            {availableTypes.map((type) => (
-              <option key={type} value={type}>
-                {type}
-              </option>
-            ))}
-          </select>
-        </div>
+    <div className={styles.stack}>
+      <PageHeader
+        eyebrow="Audit Trail"
+        title="Workflow Audit Trail"
+        description={
+          auditQuery.data?.workflow_reference
+            ? `Workflow Reference: ${auditQuery.data.workflow_reference}`
+            : `Thread ID: ${auditQuery.data?.thread_id ?? threadId ?? "unknown"}`
+        }
+        actions={
+          <Link to={`/reviewer/workflows/${threadId ?? ""}`}>
+            <Button variant="secondary" size="sm">
+              Back to Workflow
+            </Button>
+          </Link>
+        }
+      />
 
-        <div className={styles.filterGroup}>
-          <label htmlFor={sortOrderSelectId} className={styles.filterLabel}>
-            Chronological Order
-          </label>
-          <select
-            id={sortOrderSelectId}
-            className={styles.select}
-            value={sortOrder}
-            onChange={(e) => setSortOrder(e.target.value as "asc" | "desc")}
-          >
-            <option value="asc">Oldest first</option>
-            <option value="desc">Newest first</option>
-          </select>
-        </div>
+      <div className={styles.infoBanner} role="note">
+        Approval granted does not mean execution succeeded. Execution succeeded
+        does not mean outcome verification succeeded. Verification succeeded does
+        not mean refund reconciliation succeeded.
       </div>
 
-      {visibleEvents.length === 0 ? (
-        <p style={{ margin: 0, color: "var(--color-text-secondary)", fontSize: "var(--text-sm)" }}>
-          No audit events recorded for this workflow.
-        </p>
-      ) : (
-        <ol className={styles.list} aria-label="Audit history timeline">
-          {visibleEvents.map((event) => {
-            const info = classifyAuditEvent(event);
-            const safeMeta = getSafeMetadataEntries(event.metadata);
-            return (
-              <li key={event.event_id} className={styles.listItem}>
-                <div className={styles.itemPrimary}>
-                  <span className={styles.mono}>
-                    <History
-                      size={14}
-                      aria-hidden="true"
-                      style={{ marginRight: "0.3rem", verticalAlign: "middle" }}
-                    />
-                    [{info.stage}] {info.label}
-                  </span>
-                  <span className={styles.itemMeta}>
-                    {formatIsoDate(event.created_at)} · Actor: {event.actor_type}
-                    {event.actor_id ? ` (${event.actor_id})` : ""} · Event ID:{" "}
-                    {event.event_id}
-                  </span>
-                  {safeMeta.length > 0 ? (
-                    <span className={styles.itemMeta}>
-                      {safeMeta.map(([k, v]) => `${k}: ${v}`).join(" · ")}
+      <Card>
+        <div className={styles.filterBar}>
+          <div className={styles.filterGroup}>
+            <label htmlFor={eventTypeSelectId} className={styles.filterLabel}>
+              Event Type
+            </label>
+            <select
+              id={eventTypeSelectId}
+              className={styles.select}
+              value={eventTypeFilter}
+              onChange={(e) => setEventTypeFilter(e.target.value)}
+            >
+              <option value="">All event types</option>
+              {availableTypes.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className={styles.filterGroup}>
+            <label htmlFor={sortOrderSelectId} className={styles.filterLabel}>
+              Chronological Order
+            </label>
+            <select
+              id={sortOrderSelectId}
+              className={styles.select}
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value as "asc" | "desc")}
+            >
+              <option value="asc">Oldest first</option>
+              <option value="desc">Newest first</option>
+            </select>
+          </div>
+        </div>
+
+        {visibleEvents.length === 0 ? (
+          <EmptyState
+            icon={<History size={18} />}
+            title="No audit events recorded for this workflow."
+            description="Persisted lifecycle events will appear here in chronological order."
+          />
+        ) : (
+          <ol className={styles.list} aria-label="Audit history timeline">
+            {visibleEvents.map((event) => {
+              const info = classifyAuditEvent(event);
+              const safeMeta = getSafeMetadataEntries(event.metadata);
+              return (
+                <li key={event.event_id} className={styles.listItem}>
+                  <div className={styles.itemPrimary}>
+                    <span className={styles.mono}>
+                      <History
+                        size={14}
+                        aria-hidden="true"
+                        className={styles.inlineIcon}
+                      />
+                      [{info.stage}] {info.label}
                     </span>
-                  ) : null}
-                </div>
-                <div className={styles.itemActions}>
-                  <Badge variant={info.variant}>{info.outcome}</Badge>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </Card>
+                    <span className={styles.itemMeta}>
+                      {formatIsoDate(event.created_at)} · Actor: {event.actor_type}
+                      {event.actor_id ? ` (${event.actor_id})` : ""} · Event ID:{" "}
+                      {event.event_id}
+                    </span>
+                    {safeMeta.length > 0 ? (
+                      <div className={styles.metaChipList}>
+                        {safeMeta.map(([k, v]) => (
+                          <span key={k} className={styles.metaChip}>
+                            {k}: {v}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className={styles.itemActions}>
+                    <Badge variant={info.variant}>{info.outcome}</Badge>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </Card>
+    </div>
   );
 }

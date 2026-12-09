@@ -332,9 +332,12 @@ class SupportWorkflowNodes:
             )
         except BusinessRuleViolationError as exc:
             msg = str(exc)
-            is_balance_ineligible = (
-                "exceeds remaining refundable balance" in msg
-                or "no remaining refundable" in msg
+            lower_msg = msg.lower()
+            is_deterministic_ineligible = (
+                "exceeds remaining refundable balance" in lower_msg
+                or "no remaining refundable" in lower_msg
+                or "already has an active return" in lower_msg
+                or "not eligible for refund" in lower_msg
             )
             return RefundVerificationContext(
                 order_id=order_id,
@@ -343,7 +346,7 @@ class SupportWorkflowNodes:
                 total_remaining_refundable_minor=verification.total_remaining_refundable_minor,
                 currency=verification.currency,
                 calculation_succeeded=False,
-                ineligible=is_balance_ineligible,
+                ineligible=is_deterministic_ineligible,
                 failure_reason=msg,
             )
         except (ResourceNotFoundError, ValidationError) as exc:
