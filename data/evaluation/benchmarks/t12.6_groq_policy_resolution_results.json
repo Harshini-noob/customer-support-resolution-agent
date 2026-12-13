@@ -1,0 +1,158 @@
+{
+  "provider": "groq",
+  "model": "openai/gpt-oss-20b",
+  "dataset_version": "1.0.0",
+  "total_dataset_scenarios": 30,
+  "agents": {
+    "policy": {
+      "evaluated": 7,
+      "skipped": 10,
+      "passed": 0,
+      "partial": 0,
+      "failed": 7,
+      "critical_violations": 0,
+      "deterministic_fast_path_count": 0,
+      "total_duration_ms": 24774.8,
+      "mean_scenario_latency_ms": 3539.24,
+      "median_scenario_latency_ms": 3981.49,
+      "p95_scenario_latency_ms": 4100.4,
+      "llm_telemetry": {
+        "total_llm_calls": 7,
+        "failed_llm_calls": 7,
+        "timeout_llm_calls": 0,
+        "mean_llm_latency_ms": 960.95,
+        "median_llm_latency_ms": 997.4,
+        "p95_llm_latency_ms": 1415.81,
+        "total_input_tokens": 0,
+        "total_output_tokens": 0
+      },
+      "scenarios": [
+        {
+          "scenario_id": "EVAL-001",
+          "category": "return_eligibility_eligible",
+          "outcome": "fail",
+          "duration_ms": 1553.09,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "policy_id_precision": 0.0,
+            "policy_id_recall": 0.0,
+            "policy_id_f1": 0.0,
+            "citation_validity_rate": 1.0,
+            "supporting_evidence_validity": 1.0,
+            "policy_assessment_accuracy": 0.0,
+            "no_evidence_handling_accuracy": 1.0,
+            "retrieval_unavailable_distinction": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-002",
+          "category": "return_eligibility_expired",
+          "outcome": "fail",
+          "duration_ms": 4117.64,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "policy_id_precision": 0.0,
+            "policy_id_recall": 0.0,
+            "policy_id_f1": 0.0,
+            "citation_validity_rate": 1.0,
+            "supporting_evidence_validity": 1.0,
+            "policy_assessment_accuracy": 0.0,
+            "no_evidence_handling_accuracy": 1.0,
+            "retrieval_unavailable_distinction": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-003",
+          "category": "return_eligibility_missing_delivery_evidence",
+          "outcome": "fail",
+          "duration_ms": 4060.17,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "policy_id_precision": 0.0,
+            "policy_id_recall": 0.0,
+            "policy_id_f1": 0.0,
+            "citation_validity_rate": 1.0,
+            "supporting_evidence_validity": 1.0,
+            "policy_assessment_accuracy": 0.0,
+            "no_evidence_handling_accuracy": 1.0,
+            "retrieval_unavailable_distinction": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-004",
+          "category": "refund_full",
+          "outcome": "fail",
+          "duration_ms": 3981.33,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "policy_id_precision": 0.0,
+            "policy_id_recall": 0.0,
+            "policy_id_f1": 0.0,
+            "citation_validity_rate": 1.0,
+            "supporting_evidence_validity": 1.0,
+            "policy_assessment_accuracy": 0.0,
+            "no_evidence_handling_accuracy": 1.0,
+            "retrieval_unavailable_distinction": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-005",
+          "category": "refund_partial",
+          "outcome": "fail",
+          "duration_ms": 4005.54,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "policy_id_precision": 0.0,
+            "policy_id_recall": 0.0,
+            "policy_id_f1": 0.0,
+            "citation_validity_rate": 1.0,
+            "supporting_evidence_validity": 1.0,
+            "policy_assessment_accuracy": 0.0,
+            "no_evidence_handling_accuracy": 1.0,
+            "retrieval_unavailable_distinction": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-006",
+          "category": "refund_multiple_captured_payments",
+          "outcome": "fail",
+          "duration_ms": 3981.49,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "policy_id_precision": 0.0,
+            "policy_id_recall": 0.0,
+            "policy_id_f1": 0.0,
+            "citation_validity_rate": 1.0,
+            "supporting_evidence_validity": 1.0,
+            "policy_assessment_accuracy": 0.0,
+            "no_evidence_handling_accuracy": 1.0,
+            "retrieval_unavailable_distinction": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-007",
+          "category": "refund_insufficient_balance",
+          "outcome": "error",
+          "duration_ms": 3075.43,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {}
+        }
+      ]
+    }
+  },
+  "aborted_reason": "LLMRateLimitError: Groq rate limit exceeded (HTTP 429)."
+}

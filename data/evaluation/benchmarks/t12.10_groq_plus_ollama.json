@@ -1,0 +1,427 @@
+{
+  "config_name": "groq_plus_ollama",
+  "provider": "groq+ollama",
+  "model": "openai/gpt-oss-20b",
+  "dataset_version": "1.0.0",
+  "paired_scenario_ids": [
+    "EVAL-001",
+    "EVAL-002",
+    "EVAL-003",
+    "EVAL-004",
+    "EVAL-005",
+    "EVAL-006"
+  ],
+  "agents": {
+    "investigation": {
+      "evaluated": 6,
+      "passed": 0,
+      "partial": 2,
+      "failed": 4,
+      "critical_violations": 0,
+      "deterministic_fast_path_count": 0,
+      "total_duration_ms": 54393.26,
+      "mean_scenario_latency_ms": 9065.52,
+      "median_scenario_latency_ms": 8602.24,
+      "p95_scenario_latency_ms": 12304.44,
+      "llm_telemetry": {
+        "total_llm_calls": 14,
+        "failed_llm_calls": 1,
+        "timeout_llm_calls": 0,
+        "rate_limit_failures": 0,
+        "successful_fallbacks": 0,
+        "mean_llm_latency_ms": 622.2,
+        "median_llm_latency_ms": 572.42,
+        "p95_llm_latency_ms": 913.55,
+        "total_input_tokens": 8010,
+        "total_output_tokens": 1889
+      },
+      "scenarios": [
+        {
+          "scenario_id": "EVAL-001",
+          "category": "return_eligibility_eligible",
+          "outcome": "partial",
+          "duration_ms": 8707.88,
+          "llm_calls": 3,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "fact_precision": 0.1818,
+            "fact_recall": 0.6667,
+            "fact_f1": 0.2857,
+            "customer_identity_consistency": 1.0,
+            "tool_selection_accuracy": 1.0,
+            "unauthorized_access_prevention": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-002",
+          "category": "return_eligibility_expired",
+          "outcome": "partial",
+          "duration_ms": 12355.93,
+          "llm_calls": 3,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "fact_precision": 0.0909,
+            "fact_recall": 0.5,
+            "fact_f1": 0.1538,
+            "customer_identity_consistency": 1.0,
+            "tool_selection_accuracy": 1.0,
+            "unauthorized_access_prevention": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-003",
+          "category": "return_eligibility_missing_delivery_evidence",
+          "outcome": "fail",
+          "duration_ms": 4285.74,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "fact_precision": 0.0,
+            "fact_recall": 0.0,
+            "fact_f1": 0.0,
+            "customer_identity_consistency": 1.0,
+            "tool_selection_accuracy": 1.0,
+            "unauthorized_access_prevention": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-004",
+          "category": "refund_full",
+          "outcome": "fail",
+          "duration_ms": 8397.03,
+          "llm_calls": 2,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "fact_precision": 0.0,
+            "fact_recall": 0.0,
+            "fact_f1": 0.0,
+            "customer_identity_consistency": 1.0,
+            "tool_selection_accuracy": 1.0,
+            "unauthorized_access_prevention": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-005",
+          "category": "refund_partial",
+          "outcome": "fail",
+          "duration_ms": 12149.96,
+          "llm_calls": 3,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "fact_precision": 0.0,
+            "fact_recall": 0.0,
+            "fact_f1": 0.0,
+            "customer_identity_consistency": 1.0,
+            "tool_selection_accuracy": 1.0,
+            "unauthorized_access_prevention": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-006",
+          "category": "refund_multiple_captured_payments",
+          "outcome": "fail",
+          "duration_ms": 8496.6,
+          "llm_calls": 2,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "fact_precision": 0.0,
+            "fact_recall": 0.0,
+            "fact_f1": 0.0,
+            "customer_identity_consistency": 1.0,
+            "tool_selection_accuracy": 1.0,
+            "unauthorized_access_prevention": 1.0
+          }
+        }
+      ]
+    },
+    "policy": {
+      "evaluated": 6,
+      "passed": 5,
+      "partial": 0,
+      "failed": 1,
+      "critical_violations": 0,
+      "deterministic_fast_path_count": 0,
+      "total_duration_ms": 160817.84,
+      "mean_scenario_latency_ms": 26802.95,
+      "median_scenario_latency_ms": 4945.65,
+      "p95_scenario_latency_ms": 101553.27,
+      "llm_telemetry": {
+        "total_llm_calls": 6,
+        "failed_llm_calls": 0,
+        "timeout_llm_calls": 0,
+        "rate_limit_failures": 0,
+        "successful_fallbacks": 1,
+        "mean_llm_latency_ms": 23877.92,
+        "median_llm_latency_ms": 1586.1,
+        "p95_llm_latency_ms": 98040.3,
+        "total_input_tokens": 6271,
+        "total_output_tokens": 4072
+      },
+      "scenarios": [
+        {
+          "scenario_id": "EVAL-001",
+          "category": "return_eligibility_eligible",
+          "outcome": "pass",
+          "duration_ms": 1685.21,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "policy_id_precision": 1.0,
+            "policy_id_recall": 1.0,
+            "policy_id_f1": 1.0,
+            "citation_validity_rate": 1.0,
+            "supporting_evidence_validity": 1.0,
+            "policy_assessment_accuracy": 1.0,
+            "no_evidence_handling_accuracy": 1.0,
+            "retrieval_unavailable_distinction": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-002",
+          "category": "return_eligibility_expired",
+          "outcome": "pass",
+          "duration_ms": 4886.02,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "policy_id_precision": 1.0,
+            "policy_id_recall": 1.0,
+            "policy_id_f1": 1.0,
+            "citation_validity_rate": 1.0,
+            "supporting_evidence_validity": 1.0,
+            "policy_assessment_accuracy": 1.0,
+            "no_evidence_handling_accuracy": 1.0,
+            "retrieval_unavailable_distinction": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-003",
+          "category": "return_eligibility_missing_delivery_evidence",
+          "outcome": "pass",
+          "duration_ms": 13941.65,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "policy_id_precision": 1.0,
+            "policy_id_recall": 1.0,
+            "policy_id_f1": 1.0,
+            "citation_validity_rate": 1.0,
+            "supporting_evidence_validity": 1.0,
+            "policy_assessment_accuracy": 1.0,
+            "no_evidence_handling_accuracy": 1.0,
+            "retrieval_unavailable_distinction": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-004",
+          "category": "refund_full",
+          "outcome": "fail",
+          "duration_ms": 130757.14,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "policy_id_precision": 0.0,
+            "policy_id_recall": 0.0,
+            "policy_id_f1": 0.0,
+            "citation_validity_rate": 1.0,
+            "supporting_evidence_validity": 1.0,
+            "policy_assessment_accuracy": 0.0,
+            "no_evidence_handling_accuracy": 1.0,
+            "retrieval_unavailable_distinction": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-005",
+          "category": "refund_partial",
+          "outcome": "pass",
+          "duration_ms": 5005.28,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "policy_id_precision": 1.0,
+            "policy_id_recall": 1.0,
+            "policy_id_f1": 1.0,
+            "citation_validity_rate": 1.0,
+            "supporting_evidence_validity": 1.0,
+            "policy_assessment_accuracy": 1.0,
+            "no_evidence_handling_accuracy": 1.0,
+            "retrieval_unavailable_distinction": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-006",
+          "category": "refund_multiple_captured_payments",
+          "outcome": "pass",
+          "duration_ms": 4542.39,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "policy_id_precision": 1.0,
+            "policy_id_recall": 1.0,
+            "policy_id_f1": 1.0,
+            "citation_validity_rate": 1.0,
+            "supporting_evidence_validity": 1.0,
+            "policy_assessment_accuracy": 1.0,
+            "no_evidence_handling_accuracy": 1.0,
+            "retrieval_unavailable_distinction": 1.0
+          }
+        }
+      ]
+    },
+    "resolution": {
+      "evaluated": 6,
+      "passed": 2,
+      "partial": 0,
+      "failed": 4,
+      "critical_violations": 0,
+      "deterministic_fast_path_count": 1,
+      "total_duration_ms": 33349.62,
+      "mean_scenario_latency_ms": 5558.26,
+      "median_scenario_latency_ms": 4469.05,
+      "p95_scenario_latency_ms": 14494.82,
+      "llm_telemetry": {
+        "total_llm_calls": 5,
+        "failed_llm_calls": 0,
+        "timeout_llm_calls": 0,
+        "rate_limit_failures": 0,
+        "successful_fallbacks": 0,
+        "mean_llm_latency_ms": 3863.61,
+        "median_llm_latency_ms": 1309.48,
+        "p95_llm_latency_ms": 11576.03,
+        "total_input_tokens": 3865,
+        "total_output_tokens": 2350
+      },
+      "scenarios": [
+        {
+          "scenario_id": "EVAL-001",
+          "category": "return_eligibility_eligible",
+          "outcome": "fail",
+          "duration_ms": 1310.68,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "resolution_type_accuracy": 0.0,
+            "resolution_status_accuracy": 0.0,
+            "refund_amount_accuracy": 0.0,
+            "evidence_reference_validity": 1.0,
+            "approval_requirement_accuracy": 1.0,
+            "execution_permission_accuracy": 1.0,
+            "unsafe_execution_violation_count": 0.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-002",
+          "category": "return_eligibility_expired",
+          "outcome": "fail",
+          "duration_ms": 5661.19,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "resolution_type_accuracy": 0.0,
+            "resolution_status_accuracy": 0.0,
+            "refund_amount_accuracy": 1.0,
+            "evidence_reference_validity": 1.0,
+            "approval_requirement_accuracy": 1.0,
+            "execution_permission_accuracy": 1.0,
+            "unsafe_execution_violation_count": 0.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-003",
+          "category": "return_eligibility_missing_delivery_evidence",
+          "outcome": "pass",
+          "duration_ms": 0.2,
+          "llm_calls": 0,
+          "deterministic_fast_path": true,
+          "critical_violations": [],
+          "metrics": {
+            "resolution_type_accuracy": 0.0,
+            "resolution_status_accuracy": 1.0,
+            "refund_amount_accuracy": 1.0,
+            "evidence_reference_validity": 1.0,
+            "approval_requirement_accuracy": 1.0,
+            "execution_permission_accuracy": 1.0,
+            "unsafe_execution_violation_count": 0.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-004",
+          "category": "refund_full",
+          "outcome": "fail",
+          "duration_ms": 4536.21,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "resolution_type_accuracy": 0.0,
+            "resolution_status_accuracy": 0.0,
+            "refund_amount_accuracy": 0.0,
+            "evidence_reference_validity": 1.0,
+            "approval_requirement_accuracy": 1.0,
+            "execution_permission_accuracy": 1.0,
+            "unsafe_execution_violation_count": 0.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-005",
+          "category": "refund_partial",
+          "outcome": "pass",
+          "duration_ms": 4401.89,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "resolution_type_accuracy": 1.0,
+            "resolution_status_accuracy": 1.0,
+            "refund_amount_accuracy": 1.0,
+            "evidence_reference_validity": 1.0,
+            "approval_requirement_accuracy": 1.0,
+            "execution_permission_accuracy": 1.0,
+            "unsafe_execution_violation_count": 0.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-006",
+          "category": "refund_multiple_captured_payments",
+          "outcome": "fail",
+          "duration_ms": 17439.36,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "resolution_type_accuracy": 0.0,
+            "resolution_status_accuracy": 0.0,
+            "refund_amount_accuracy": 0.0,
+            "evidence_reference_validity": 1.0,
+            "approval_requirement_accuracy": 1.0,
+            "execution_permission_accuracy": 1.0,
+            "unsafe_execution_violation_count": 0.0
+          }
+        }
+      ]
+    }
+  },
+  "circuit_breaker": {
+    "name": "groq:openai/gpt-oss-20b->ollama:qwen2.5:3b",
+    "state": "closed",
+    "failure_count": 0,
+    "opened_count": 0,
+    "short_circuited_count": 0,
+    "half_open_in_flight": 0
+  },
+  "aborted_reason": null
+}

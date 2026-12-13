@@ -10,6 +10,7 @@ from app.agents.investigation_agent import InvestigationAgent
 from app.agents.policy_agent import PolicyAgent
 from app.agents.policy_agent_schemas import PolicyAgentConfig
 from app.agents.resolution_agent import ResolutionAgent
+from app.agents.resolution_agent_schemas import ResolutionAgentConfig
 from app.agents.schemas import InvestigationAgentConfig
 from app.core.config import settings
 from app.db.session import get_db
@@ -105,6 +106,10 @@ async def get_support_workflow_service(
         llm_provider,
         eligibility_service=eligibility_service,
         refund_service=refund_service,
+        config=ResolutionAgentConfig(
+            timeout_seconds=settings.RESOLUTION_AGENT_TIMEOUT_SECONDS,
+            keep_alive="10m" if llm_provider.provider_name == "ollama" else None,
+        ),
     )
 
     async with open_sqlite_checkpointer() as checkpointer:

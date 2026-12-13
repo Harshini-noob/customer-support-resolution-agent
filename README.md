@@ -14,18 +14,20 @@ ResolveAI is a full-stack multi-agent platform that **investigates** customer su
 
 ---
 
-## Why ResolveAI? (The Engineering Problem)
+## 1. Problem Statement & What ResolveAI Does
 
-Standard LLM chatbots fail on real operational support workflows because they:
-- **Hallucinate policy rules** and miscalculate return windows or refund balances.
-- **Lack financial safety**, risking duplicate refunds or unapproved mutations.
-- **Have no auditability**, making it impossible to trace why an action was approved, executed, or reconciled.
+Standard LLM chatbots break down on real customer support operations because they hallucinate policy rules, miscalculate refund balances, execute unapproved mutations, and leave no audit trail.
 
-ResolveAI solves this by separating **probabilistic LLM reasoning** from **deterministic business rules, human-in-the-loop approvals, and ACID ledger reconciliation**.
+ResolveAI manages the complete resolution lifecycle end-to-end:
+1. **Investigate:** Customer-scoped read-only tools gather verified order, delivery, return, and payment facts.
+2. **Ground:** Policy chunks are retrieved from PostgreSQL + `pgvector` (`nomic-embed-text`, `768` dims) and paired with deterministic eligibility and balance checks.
+3. **Propose:** Generates a proposal-only `ResolutionProposal` (`approved=False`, `executed=False`).
+4. **Gate Risk & Approve:** Deterministic `RiskAssessmentService` (**`LOW` / `MEDIUM` / `HIGH`**) routes `MEDIUM`/`HIGH` actions to the **Reviewer Workspace** for explicit human approval.
+5. **Execute, Verify & Reconcile:** Consumes a single-use `ExecutionAuthorization`, invokes idempotent mock gateways, verifies outcomes, and reconciles `RefundTransaction` ledgers in PostgreSQL with `SELECT ... FOR UPDATE` row locks.
 
 ---
 
-## Architecture & Workflow
+## 2. System Architecture & Orchestration
 
 ```mermaid
 flowchart LR
@@ -40,66 +42,92 @@ flowchart LR
     H -->|Confirmed| I[PostgreSQL Ledger Reconciliation]
 ```
 
-### Specialist Agents & Hybrid Fast Paths
-| Agent | Role & Deterministic Controls |
+### Specialist Agents & Hybrid Deterministic + LLM Architecture
+| Agent | Role & Deterministic Fast Paths |
 | :--- | :--- |
-| **Investigation Agent** | Bounded tool-calling agent (`max_rounds=4`, `max_tool_calls=6`) that inspects customer-scoped orders, delivery timestamps, returns, and payments. |
-| **Policy Agent** | Retrieves published policy chunks via **`nomic-embed-text` (`768` dims) + `pgvector`**, evaluates `POL-RET-001` & `POL-REF-001` deterministically when trusted context is complete (**`0` LLM calls**), and strictly validates verbatim citations. |
-| **Resolution Agent** | Produces proposal-only `ResolutionProposal` records (`approved=False`, `executed=False`), using a **deterministic refund fast path (`~0.14s`, `0` LLM calls)** for eligible refunds and structured LLM output for ambiguous/clarification cases. |
+| **Investigation Agent** | Bounded tool-calling agent (`max_rounds=4`, `max_tool_calls=6`) inspecting authenticated customer orders, delivery timestamps, returns, and payments. |
+| **Policy Agent** | Retrieves published policy chunks (`pgvector`), evaluates `POL-RET-001` & `POL-REF-001` deterministically when trusted context is complete (**`0` LLM calls**), and strictly validates verbatim citations. |
+| **Resolution Agent** | Produces proposal-only `ResolutionProposal` records. Uses a **deterministic refund fast path (`~0.14s`, `0` LLM calls)** for unambiguous eligible refunds and structured LLM output for semantic/clarification cases. |
 
 ---
 
-## Key Engineering Highlights
+## 3. Policy RAG, Human Approval & Safe Execution
 
-- **Financial & Transaction Safety:** Integer minor-unit math (`RefundCalculationService`), FIFO payment allocation, **`SELECT ... FOR UPDATE`** row locks, canonical **SHA-256 proposal fingerprints**, deterministic idempotency keys, and durable `RefundTransaction` ledger reconciliation.
-- **Risk-Based Human-in-the-Loop:** Deterministic `RiskAssessmentService` (**`LOW` / `MEDIUM` / `HIGH`**) routes `MEDIUM`/`HIGH` refunds (`> 50,000` minor units) to `HumanApprovalService` with separation-of-duties and single-use `ExecutionAuthorization`.
-- **LangGraph Checkpointing & Human-Readable References:** Stateful graph backed by `AsyncSqliteSaver` for interrupt/resume, paired with concurrency-safe sequential references (**`WF-000001`**, **`WF-000002`**) mapped to internal UUID `thread_id`s.
-- **Role-Based Auth & Responsive Web UI:** JWT authentication (`HS256`, `Argon2`) with strict Customer vs. Reviewer route isolation, responsive `DataTable` / `AppShell` components verified at **`1440×900`**, **`768×1024`**, and **`390×844`**, and full audit timelines.
-- **Observability:** Append-only **`AuditEvent`** table, OpenTelemetry tracing, Prometheus `/metrics`, and Grafana dashboards.
-
----
-
-## Verified Metrics & Live Results
-
-| Check / Benchmark | Scope | Verified Result |
-| :--- | :--- | :--- |
-| **Backend Test Suite** | Full `pytest -q` (isolated `resolveai_test` DB) | **`381 passed, 0 failed`** |
-| **Frontend Test Suite** | `vitest run` + `tsc --noEmit` + Vite build | **`10` test files, `38` tests passed** |
-| **Security & Safety Suite** | `tests/safety/` (`32` modeled threats) | **`14 / 14` P0/P1/P2 tests passed** |
-| **E2E Workflow Evaluation** | `30` synthetic scenarios (`EVAL-001`–`EVAL-030`) | **`29` passed, `1` partial*, `0` failed, `0` critical violations** |
-| **RAG Retrieval Evaluation** | `32` queries on `12` policy chunks (`k=5`, distance `0.85`) | **R@5 `0.958`**, **MRR `0.946`**, **HR@5 `1.000`**, **NDCG@5 `0.930`** |
-| **Live E2E Refund (Simulated)** | Eligible Order (`₹750.00` / `75000` minor units) | **`60.7s`** end-to-end; Policy **`6.47s` (`0` LLM)**, Resolution **`0.14s` (`0` LLM)**, **`8` audit events** |
-| **Live Ineligible Fast Path** | Order with active `received` return | Policy **`4.10s` (`0` LLM calls)** -> safe `INELIGIBLE` / `needs_information`, **no refund authorized** |
-
-*\*`EVAL-014` is an intentional fail-closed escalation on missing policy evidence (`NO_RELEVANT_EVIDENCE` → `ESCALATED`).*
+- **Policy RAG & Citation Grounding:** Section-aware Markdown chunking (`180` tokens, `30` overlap), `nomic-embed-text` (`768` dims) embeddings, `pgvector` cosine-distance search (`top_k=5`, `max_cosine_distance=0.85`), and strict verbatim citation checks that fail closed to `UNDETERMINED` on ungrounded quotes.
+- **Approval & Execution Safeguards:**
+  - `TrustedCustomerContext` and `TrustedReviewerContext` derived server-side from JWT auth (`HS256`, `Argon2`).
+  - Separation-of-duties and expiry checks in `HumanApprovalService`.
+  - Canonical **SHA-256 proposal fingerprints** and deterministic idempotency keys (`wf:<workflow_id>:<action>:<fp_prefix>`).
+  - Human-readable sequential workflow references (**`WF-000001`**, **`WF-000002`**) backed by PostgreSQL sequences while preserving internal UUID `thread_id`s for LangGraph `AsyncSqliteSaver` checkpointing.
 
 ---
 
-## Tech Stack
+## 4. Provider Architecture, Fallback & Circuit Breaker
+
+ResolveAI uses a provider-neutral `LLMProvider` protocol supporting:
+- **Ollama (`qwen2.5:3b`):** Default local CPU provider (`LLM_PROVIDER=ollama`), independent of `nomic-embed-text` embeddings.
+- **Groq Cloud (`openai/gpt-oss-20b`):** Hosted OpenAI-compatible provider with `json_schema` -> `json_object` compatibility fallback + Pydantic validation and bounded `HTTP 429` `Retry-After`/jittered backoff (`max_retries=2`).
+- **`FallbackLLMProvider` + `CircuitBreaker`:** Routes primary (`groq`) -> fallback (`ollama`) on transient availability failures (`429`, timeouts, `5xx`), short-circuits when `OPEN`, caps concurrent `HALF_OPEN` recovery probes (`1`), and never falls back on auth (`401`/`403`) or `LLMStructuredOutputError` failures.
+
+---
+
+## 5. Benchmark Methodology & Results
+
+### Live Three-Configuration Comparative Benchmark (`EVAL-001`–`EVAL-006`, Paired `n=6` per Agent)
+Evaluated identically across `InvestigationAgent`, `PolicyAgent`, and `ResolutionAgent` on the paired `EVAL-001`–`EVAL-006` synthetic subset (`6` scenarios per agent from `data/evaluation/scenarios_v1.json`, `v1.0.0` — **not** all 30 scenarios, due to local CPU runtime and Groq free-tier TPM limits):
+
+| Configuration | Paired Runs Completed | Total Pass / Partial / Fail | Critical Safety Violations | Policy Pass Rate | Resolution Pass Rate | Successful Fallbacks |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **A. Ollama Only (`qwen2.5:3b`)** | `18 / 18` | `6 / 6 / 6` | **`0`** | `1 / 6` (`16.7%`) | **`5 / 6` (`83.3%`)** | `0` |
+| **B. Groq Only (`openai/gpt-oss-20b`)** | `17 / 18` (`429` abort on Pol `005`) | `5 / 2 / 10` | **`0`** | `4 / 5` (`80.0%`) | `1 / 6` (`16.7%`) | `0` |
+| **C. Groq + Ollama Fallback** | **`18 / 18`** (`0` aborts) | **`7 / 2 / 9`** | **`0`** | **`5 / 6` (`83.3%`)** | `2 / 6` (`33.3%`) | **`1`** (`PolicyAgent` `429` -> Ollama) |
+
+- **Latency Speedup:** `Groq + Ollama Fallback` reduced median scenario latency from **`18.11s` -> `8.60s`** (`Investigation`), **`67.24s` -> `4.95s`** (`Policy`), and **`39.57s` -> `4.47s`** (`Resolution`).
+- **Deterministic Fast Path:** `ResolutionAgent` `EVAL-003` completed in **`<1 ms`** (`0` LLM calls) across all three configurations.
+
+![Provider Latency Comparison](docs/assets/benchmarks/provider_latency_comparison.png)
+![Agent Quality Comparison](docs/assets/benchmarks/agent_quality_comparison.png)
+![Reliability Comparison](docs/assets/benchmarks/reliability_comparison.png)
+![Provider Fallback Metrics](docs/assets/benchmarks/provider_fallback_metrics.png)
+
+### Scripted & Safety Evaluation Coverage (Separate from Live LLM Runs)
+- **Scripted 30-Scenario E2E Workflow Eval (`EVAL-001`–`EVAL-030`):** **`29` passed, `1` partial** (`EVAL-014` intentional fail-closed escalation), **`0` failed, `0` critical violations**.
+- **RAG Retrieval Eval (`32` synthetic queries):** **R@5 `0.958`**, **MRR `0.946`**, **HR@5 `1.000`**, **NDCG@5 `0.930`**.
+- **Safety Suite (`tests/safety/`):** **`14 / 14` P0/P1/P2 tests passed** (`0` critical safety violations).
+- **Backend Test Suite (`pytest -q`):** **`393 passed, 0 failed`**.
+
+---
+
+## 6. Demonstrated End-to-End Scenario (Simulated Mock Refund)
+
+Executed through the **Customer Portal**, **FastAPI + LangGraph backend**, **PostgreSQL**, and **Reviewer Workspace** using **`MockPaymentProvider`** (**no real funds moved**):
+1. **Investigation:** Verified customer ownership, delivered order, and captured payment (`2` local `qwen2.5:3b` LLM calls, `1` tool call).
+2. **Policy & Resolution Fast Paths:** `PolicyAgent` (`4` verified citations, **`0` LLM calls**) and `ResolutionAgent` (**`0` LLM calls**) proposed a **`₹1,500.00` (`150000` INR minor units)** refund.
+3. **Approval, Execution & Reconciliation:** `RiskAssessmentService` flagged **`MEDIUM`** risk; reviewer approval minted and consumed a single-use authorization, executed the simulated mock refund (`idempotent_replay=False`), verified `SUCCEEDED`, updated `Payment.refunded_amount_minor` (`0 -> 150000`), and wrote **`8` append-only `AuditEvent` rows**.
+
+---
+
+## 7. Tech Stack
 
 | Layer | Technologies |
 | :--- | :--- |
 | **Backend & DB** | **Python 3.13**, **FastAPI**, **Pydantic v2**, **SQLAlchemy 2.0**, **PostgreSQL 16 + `pgvector`**, **Alembic** |
-| **AI & Agents** | **LangGraph**, `langgraph-checkpoint-sqlite`, **Ollama (`qwen2.5:3b`, `nomic-embed-text`)** *(Groq Cloud primary + Ollama fallback audited & designed in `docs/t12.2-llm-provider-performance-audit.md`)* |
+| **AI & Agents** | **LangGraph**, `langgraph-checkpoint-sqlite`, **Ollama (`qwen2.5:3b`, `nomic-embed-text`)**, **Groq (`openai/gpt-oss-20b`)** |
 | **Frontend** | **React 19**, **TypeScript 5.7**, **Vite 6**, **React Router 7**, **TanStack Query 5**, CSS Modules |
 | **Testing & Ops** | **pytest**, **HTTPX**, **Vitest**, Testing Library, **Docker Compose**, OpenTelemetry, Prometheus, Grafana |
 
 ---
 
-## Quick Start (Local Development)
-
-### Prerequisites
-- **Python 3.12+** (tested on **3.13**), **Node.js 20+**, **Docker & Docker Compose**, and **[Ollama](https://ollama.com/)**.
+## 8. Local Setup, Startup & Testing
 
 ```bash
-# 1. Configure environment
+# 1. Configure environment (keep LLM_PROVIDER=ollama by default, or set GROQ_API_KEY + LLM_FALLBACK_PROVIDER=ollama)
 cp .env.example .env
-# Set POSTGRES_PASSWORD, DATABASE_URL, and a strong AUTH_JWT_SECRET
 
 # 2. Start PostgreSQL (+ pgvector)
 docker compose up -d db
 
-# 3. Setup Python environment, migrate DB & seed data
+# 3. Install Python dependencies, migrate & seed
 python -m venv venv
 .\venv\Scripts\Activate.ps1        # Linux/macOS: source venv/bin/activate
 pip install -r requirements.txt
@@ -111,7 +139,7 @@ ollama pull qwen2.5:3b
 ollama pull nomic-embed-text
 python -m scripts.ingest_and_embed_policies
 
-# 5. Run Backend (127.0.0.1:8001) & Frontend (127.0.0.1:5173)
+# 5. Start Backend (127.0.0.1:8001) & Frontend (127.0.0.1:5173)
 uvicorn app.main:app --host 127.0.0.1 --port 8001
 cd frontend && npm install && npm run dev
 ```
@@ -125,14 +153,16 @@ cd frontend && npm test
 
 ---
 
-## Known Limitations & Roadmap
+## 9. Limitations & Future Work
 
-- **Simulated Gateways:** Payment and shipping integrations use `MockPaymentProvider` and `MockShippingProvider` (**no real funds or shipments**).
-- **Local CPU Inference Latency:** Non-fast-path `qwen2.5:3b` CPU calls take **`~54s–91s`**; adding **Groq Cloud (`gpt-oss-20b`) as primary with local Ollama fallback** is audited in [`docs/t12.2-llm-provider-performance-audit.md`](docs/t12.2-llm-provider-performance-audit.md) for the next milestone (**T12.3**).
+- **Mock Gateways Only:** Payment and shipping integrations are simulated (`MockPaymentProvider`, `MockShippingProvider`); not deployed to production.
+- **Paired Live Benchmark Subset (`n=6`):** Live comparative benchmarking covered `EVAL-001`–`EVAL-006` per agent due to local CPU runtime and Groq free-tier TPM limits.
+- **Process-Local Circuit Breaker:** Breaker state is in-memory per worker; multi-worker production deployments would benefit from a shared Redis/DB breaker.
+- **`InvestigationAgent` Reasoning-Token Cap:** `InvestigationAgentConfig(max_tokens=256)` can truncate `gpt-oss-20b` reasoning on edge cases.
 
 ---
 
-## Author
+## 10. Author
 
-- **GitHub:** [Harshini-noob](https://github.com/Harshini-noob)
-- **LinkedIn:** [Harshini A](https://www.linkedin.com/in/harshini-a-978833306/)
+- **GitHub:** [https://github.com/Harshini-noob](https://github.com/Harshini-noob)
+- **LinkedIn:** [https://www.linkedin.com/in/harshini-a-978833306/](https://www.linkedin.com/in/harshini-a-978833306/)

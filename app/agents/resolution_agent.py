@@ -927,6 +927,8 @@ class ResolutionAgent:
         gen_config = LLMGenerationConfig(
             temperature=self._config.temperature,
             max_tokens=self._config.max_tokens,
+            timeout_seconds=self._config.timeout_seconds,
+            keep_alive=self._config.keep_alive,
         )
 
         try:

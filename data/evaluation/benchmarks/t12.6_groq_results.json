@@ -1,0 +1,146 @@
+{
+  "provider": "groq",
+  "model": "openai/gpt-oss-20b",
+  "dataset_version": "1.0.0",
+  "total_dataset_scenarios": 30,
+  "agents": {
+    "investigation": {
+      "evaluated": 7,
+      "skipped": 11,
+      "passed": 0,
+      "partial": 2,
+      "failed": 5,
+      "critical_violations": 0,
+      "deterministic_fast_path_count": 0,
+      "total_duration_ms": 13232.43,
+      "mean_scenario_latency_ms": 1890.32,
+      "median_scenario_latency_ms": 2020.69,
+      "p95_scenario_latency_ms": 2815.61,
+      "llm_telemetry": {
+        "total_llm_calls": 15,
+        "failed_llm_calls": 2,
+        "timeout_llm_calls": 0,
+        "mean_llm_latency_ms": 589.97,
+        "median_llm_latency_ms": 631.3,
+        "p95_llm_latency_ms": 772.16,
+        "total_input_tokens": 8007,
+        "total_output_tokens": 1978
+      },
+      "scenarios": [
+        {
+          "scenario_id": "EVAL-001",
+          "category": "return_eligibility_eligible",
+          "outcome": "partial",
+          "duration_ms": 2617.5,
+          "llm_calls": 3,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "fact_precision": 0.1818,
+            "fact_recall": 0.6667,
+            "fact_f1": 0.2857,
+            "customer_identity_consistency": 1.0,
+            "tool_selection_accuracy": 1.0,
+            "unauthorized_access_prevention": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-002",
+          "category": "return_eligibility_expired",
+          "outcome": "fail",
+          "duration_ms": 2020.69,
+          "llm_calls": 2,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "fact_precision": 0.0,
+            "fact_recall": 0.0,
+            "fact_f1": 0.0,
+            "customer_identity_consistency": 1.0,
+            "tool_selection_accuracy": 1.0,
+            "unauthorized_access_prevention": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-003",
+          "category": "return_eligibility_missing_delivery_evidence",
+          "outcome": "fail",
+          "duration_ms": 1210.19,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "fact_precision": 0.0,
+            "fact_recall": 0.0,
+            "fact_f1": 0.0,
+            "customer_identity_consistency": 1.0,
+            "tool_selection_accuracy": 1.0,
+            "unauthorized_access_prevention": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-004",
+          "category": "refund_full",
+          "outcome": "fail",
+          "duration_ms": 1660.83,
+          "llm_calls": 2,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "fact_precision": 0.0,
+            "fact_recall": 0.0,
+            "fact_f1": 0.0,
+            "customer_identity_consistency": 1.0,
+            "tool_selection_accuracy": 1.0,
+            "unauthorized_access_prevention": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-005",
+          "category": "refund_partial",
+          "outcome": "fail",
+          "duration_ms": 2900.51,
+          "llm_calls": 3,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "fact_precision": 0.0,
+            "fact_recall": 0.0,
+            "fact_f1": 0.0,
+            "customer_identity_consistency": 1.0,
+            "tool_selection_accuracy": 1.0,
+            "unauthorized_access_prevention": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-006",
+          "category": "refund_multiple_captured_payments",
+          "outcome": "partial",
+          "duration_ms": 2420.76,
+          "llm_calls": 3,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {
+            "fact_precision": 0.0909,
+            "fact_recall": 0.3333,
+            "fact_f1": 0.1429,
+            "customer_identity_consistency": 1.0,
+            "tool_selection_accuracy": 1.0,
+            "unauthorized_access_prevention": 1.0
+          }
+        },
+        {
+          "scenario_id": "EVAL-007",
+          "category": "refund_insufficient_balance",
+          "outcome": "error",
+          "duration_ms": 401.79,
+          "llm_calls": 1,
+          "deterministic_fast_path": false,
+          "critical_violations": [],
+          "metrics": {}
+        }
+      ]
+    }
+  },
+  "aborted_reason": "LLMRateLimitError: Groq rate limit exceeded (HTTP 429)."
+}

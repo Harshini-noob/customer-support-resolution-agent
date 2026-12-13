@@ -25,6 +25,32 @@ class LLMProviderUnavailableError(LLMProviderError):
     error_code = "llm_provider_unavailable"
 
 
+class LLMRateLimitError(LLMProviderUnavailableError):
+    """Raised when the configured LLM provider rejects a request due to rate limits (HTTP 429)."""
+
+    error_code = "llm_rate_limit_error"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        retry_after_seconds: float | None = None,
+        http_status: int = 429,
+        retry_count: int = 0,
+        error_code: str | None = None,
+    ) -> None:
+        self.retry_after_seconds = retry_after_seconds
+        self.http_status = http_status
+        self.retry_count = retry_count
+        super().__init__(message, error_code=error_code)
+
+
+class LLMAuthenticationError(LLMProviderError):
+    """Raised when the configured LLM provider rejects credentials (HTTP 401/403)."""
+
+    error_code = "llm_authentication_error"
+
+
 class LLMModelNotFoundError(LLMProviderError):
     """Raised when the requested LLM model is not installed or unavailable."""
 

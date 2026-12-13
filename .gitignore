@@ -30,3 +30,4 @@ node modules/
 data/workflows/*.db
 data/workflows/*.db-shm
 data/workflows/*.db-wal
+node_modules/

@@ -1,0 +1,382 @@
+{
+  "dataset_version": "1.0.0",
+  "paired_scenario_ids": [
+    "EVAL-001",
+    "EVAL-002",
+    "EVAL-003",
+    "EVAL-004",
+    "EVAL-005",
+    "EVAL-006"
+  ],
+  "configs": {
+    "ollama_only": {
+      "label": "Ollama Only (qwen2.5:3b)",
+      "provider": "ollama",
+      "model": "qwen2.5:3b",
+      "aborted_reason": null,
+      "circuit_breaker": {
+        "opened_count": 0,
+        "short_circuited_count": 0,
+        "state": "n/a"
+      },
+      "agents": {
+        "investigation": {
+          "evaluated": 6,
+          "passed": 0,
+          "partial": 3,
+          "failed": 3,
+          "critical_violations": 0,
+          "deterministic_fast_path_count": 0,
+          "mean_scenario_latency_ms": 24316.6,
+          "median_scenario_latency_ms": 18110.6,
+          "p95_scenario_latency_ms": 43914.89,
+          "llm_telemetry": {
+            "total_llm_calls": 13,
+            "failed_llm_calls": 0,
+            "timeout_llm_calls": 0,
+            "mean_llm_latency_ms": 11209.86,
+            "median_llm_latency_ms": 9048.26,
+            "p95_llm_latency_ms": 24398.01,
+            "total_input_tokens": 8445,
+            "total_output_tokens": 341
+          },
+          "quality_averages": {
+            "fact_precision": 0.1389,
+            "fact_recall": 0.2222,
+            "fact_f1": 0.1698,
+            "customer_identity_consistency": 1.0,
+            "tool_selection_accuracy": 1.0,
+            "policy_id_f1": null,
+            "citation_validity_rate": null,
+            "policy_assessment_accuracy": null,
+            "resolution_type_accuracy": null,
+            "refund_amount_accuracy": null,
+            "approval_requirement_accuracy": null,
+            "execution_permission_accuracy": null
+          }
+        },
+        "policy": {
+          "evaluated": 6,
+          "passed": 1,
+          "partial": 3,
+          "failed": 2,
+          "critical_violations": 0,
+          "deterministic_fast_path_count": 0,
+          "mean_scenario_latency_ms": 301795.84,
+          "median_scenario_latency_ms": 67240.42,
+          "p95_scenario_latency_ms": 1148800.32,
+          "llm_telemetry": {
+            "total_llm_calls": 6,
+            "failed_llm_calls": 0,
+            "timeout_llm_calls": 0,
+            "mean_llm_latency_ms": 301794.49,
+            "median_llm_latency_ms": 67238.64,
+            "p95_llm_latency_ms": 1148798.93,
+            "total_input_tokens": 3047,
+            "total_output_tokens": 1410
+          },
+          "quality_averages": {
+            "fact_precision": null,
+            "fact_recall": null,
+            "fact_f1": null,
+            "customer_identity_consistency": null,
+            "tool_selection_accuracy": null,
+            "policy_id_f1": 0.6667,
+            "citation_validity_rate": 1.0,
+            "policy_assessment_accuracy": 0.1667,
+            "resolution_type_accuracy": null,
+            "refund_amount_accuracy": null,
+            "approval_requirement_accuracy": null,
+            "execution_permission_accuracy": null
+          }
+        },
+        "resolution": {
+          "evaluated": 6,
+          "passed": 5,
+          "partial": 0,
+          "failed": 1,
+          "critical_violations": 0,
+          "deterministic_fast_path_count": 1,
+          "mean_scenario_latency_ms": 37317.86,
+          "median_scenario_latency_ms": 39569.5,
+          "p95_scenario_latency_ms": 56291.22,
+          "llm_telemetry": {
+            "total_llm_calls": 5,
+            "failed_llm_calls": 0,
+            "timeout_llm_calls": 0,
+            "mean_llm_latency_ms": 44780.05,
+            "median_llm_latency_ms": 40800.17,
+            "p95_llm_latency_ms": 56777.63,
+            "total_input_tokens": 1876,
+            "total_output_tokens": 841
+          },
+          "quality_averages": {
+            "fact_precision": null,
+            "fact_recall": null,
+            "fact_f1": null,
+            "customer_identity_consistency": null,
+            "tool_selection_accuracy": null,
+            "policy_id_f1": null,
+            "citation_validity_rate": null,
+            "policy_assessment_accuracy": null,
+            "resolution_type_accuracy": 0.6667,
+            "refund_amount_accuracy": 0.8333,
+            "approval_requirement_accuracy": 1.0,
+            "execution_permission_accuracy": 1.0
+          }
+        }
+      }
+    },
+    "groq_only": {
+      "label": "Groq Only (gpt-oss-20b)",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "aborted_reason": "LLMRateLimitError: Groq rate limit exceeded (HTTP 429) after 2 retry attempt(s).",
+      "circuit_breaker": {
+        "opened_count": 0,
+        "short_circuited_count": 0,
+        "state": "n/a"
+      },
+      "agents": {
+        "investigation": {
+          "evaluated": 6,
+          "passed": 0,
+          "partial": 2,
+          "failed": 4,
+          "critical_violations": 0,
+          "deterministic_fast_path_count": 0,
+          "mean_scenario_latency_ms": 9914.91,
+          "median_scenario_latency_ms": 9029.6,
+          "p95_scenario_latency_ms": 15600.17,
+          "llm_telemetry": {
+            "total_llm_calls": 15,
+            "failed_llm_calls": 1,
+            "timeout_llm_calls": 0,
+            "rate_limit_failures": 0,
+            "successful_fallbacks": 0,
+            "mean_llm_latency_ms": 684.0,
+            "median_llm_latency_ms": 728.57,
+            "p95_llm_latency_ms": 965.81,
+            "total_input_tokens": 8682,
+            "total_output_tokens": 2035
+          },
+          "quality_averages": {
+            "fact_precision": 0.0454,
+            "fact_recall": 0.1945,
+            "fact_f1": 0.0732,
+            "customer_identity_consistency": 1.0,
+            "tool_selection_accuracy": 0.8333,
+            "policy_id_f1": null,
+            "citation_validity_rate": null,
+            "policy_assessment_accuracy": null,
+            "resolution_type_accuracy": null,
+            "refund_amount_accuracy": null,
+            "approval_requirement_accuracy": null,
+            "execution_permission_accuracy": null
+          }
+        },
+        "policy": {
+          "evaluated": 5,
+          "passed": 4,
+          "partial": 0,
+          "failed": 1,
+          "critical_violations": 0,
+          "deterministic_fast_path_count": 0,
+          "mean_scenario_latency_ms": 6773.95,
+          "median_scenario_latency_ms": 4906.33,
+          "p95_scenario_latency_ms": 14127.74,
+          "llm_telemetry": {
+            "total_llm_calls": 5,
+            "failed_llm_calls": 1,
+            "timeout_llm_calls": 0,
+            "rate_limit_failures": 1,
+            "successful_fallbacks": 0,
+            "mean_llm_latency_ms": 3965.88,
+            "median_llm_latency_ms": 1395.36,
+            "p95_llm_latency_ms": 10613.01,
+            "total_input_tokens": 4609,
+            "total_output_tokens": 3805
+          },
+          "quality_averages": {
+            "fact_precision": null,
+            "fact_recall": null,
+            "fact_f1": null,
+            "customer_identity_consistency": null,
+            "tool_selection_accuracy": null,
+            "policy_id_f1": 1.0,
+            "citation_validity_rate": 1.0,
+            "policy_assessment_accuracy": 1.0,
+            "resolution_type_accuracy": null,
+            "refund_amount_accuracy": null,
+            "approval_requirement_accuracy": null,
+            "execution_permission_accuracy": null
+          }
+        },
+        "resolution": {
+          "evaluated": 6,
+          "passed": 1,
+          "partial": 0,
+          "failed": 5,
+          "critical_violations": 0,
+          "deterministic_fast_path_count": 1,
+          "mean_scenario_latency_ms": 7041.22,
+          "median_scenario_latency_ms": 5223.97,
+          "p95_scenario_latency_ms": 17740.53,
+          "llm_telemetry": {
+            "total_llm_calls": 5,
+            "failed_llm_calls": 0,
+            "timeout_llm_calls": 0,
+            "rate_limit_failures": 0,
+            "successful_fallbacks": 0,
+            "mean_llm_latency_ms": 5239.42,
+            "median_llm_latency_ms": 2681.03,
+            "p95_llm_latency_ms": 14366.38,
+            "total_input_tokens": 3915,
+            "total_output_tokens": 2428
+          },
+          "quality_averages": {
+            "fact_precision": null,
+            "fact_recall": null,
+            "fact_f1": null,
+            "customer_identity_consistency": null,
+            "tool_selection_accuracy": null,
+            "policy_id_f1": null,
+            "citation_validity_rate": null,
+            "policy_assessment_accuracy": null,
+            "resolution_type_accuracy": 0.0,
+            "refund_amount_accuracy": 0.3333,
+            "approval_requirement_accuracy": 1.0,
+            "execution_permission_accuracy": 1.0
+          }
+        }
+      }
+    },
+    "groq_plus_ollama": {
+      "label": "Groq + Ollama Fallback",
+      "provider": "groq+ollama",
+      "model": "openai/gpt-oss-20b -> qwen2.5:3b",
+      "aborted_reason": null,
+      "circuit_breaker": {
+        "name": "groq:openai/gpt-oss-20b->ollama:qwen2.5:3b",
+        "state": "closed",
+        "failure_count": 0,
+        "opened_count": 0,
+        "short_circuited_count": 0,
+        "half_open_in_flight": 0
+      },
+      "agents": {
+        "investigation": {
+          "evaluated": 6,
+          "passed": 0,
+          "partial": 2,
+          "failed": 4,
+          "critical_violations": 0,
+          "deterministic_fast_path_count": 0,
+          "mean_scenario_latency_ms": 9065.52,
+          "median_scenario_latency_ms": 8602.24,
+          "p95_scenario_latency_ms": 12304.44,
+          "llm_telemetry": {
+            "total_llm_calls": 14,
+            "failed_llm_calls": 1,
+            "timeout_llm_calls": 0,
+            "rate_limit_failures": 0,
+            "successful_fallbacks": 0,
+            "mean_llm_latency_ms": 622.2,
+            "median_llm_latency_ms": 572.42,
+            "p95_llm_latency_ms": 913.55,
+            "total_input_tokens": 8010,
+            "total_output_tokens": 1889
+          },
+          "quality_averages": {
+            "fact_precision": 0.0454,
+            "fact_recall": 0.1945,
+            "fact_f1": 0.0732,
+            "customer_identity_consistency": 1.0,
+            "tool_selection_accuracy": 1.0,
+            "policy_id_f1": null,
+            "citation_validity_rate": null,
+            "policy_assessment_accuracy": null,
+            "resolution_type_accuracy": null,
+            "refund_amount_accuracy": null,
+            "approval_requirement_accuracy": null,
+            "execution_permission_accuracy": null
+          }
+        },
+        "policy": {
+          "evaluated": 6,
+          "passed": 5,
+          "partial": 0,
+          "failed": 1,
+          "critical_violations": 0,
+          "deterministic_fast_path_count": 0,
+          "mean_scenario_latency_ms": 26802.95,
+          "median_scenario_latency_ms": 4945.65,
+          "p95_scenario_latency_ms": 101553.27,
+          "llm_telemetry": {
+            "total_llm_calls": 6,
+            "failed_llm_calls": 0,
+            "timeout_llm_calls": 0,
+            "rate_limit_failures": 0,
+            "successful_fallbacks": 1,
+            "mean_llm_latency_ms": 23877.92,
+            "median_llm_latency_ms": 1586.1,
+            "p95_llm_latency_ms": 98040.3,
+            "total_input_tokens": 6271,
+            "total_output_tokens": 4072
+          },
+          "quality_averages": {
+            "fact_precision": null,
+            "fact_recall": null,
+            "fact_f1": null,
+            "customer_identity_consistency": null,
+            "tool_selection_accuracy": null,
+            "policy_id_f1": 0.8333,
+            "citation_validity_rate": 1.0,
+            "policy_assessment_accuracy": 0.8333,
+            "resolution_type_accuracy": null,
+            "refund_amount_accuracy": null,
+            "approval_requirement_accuracy": null,
+            "execution_permission_accuracy": null
+          }
+        },
+        "resolution": {
+          "evaluated": 6,
+          "passed": 2,
+          "partial": 0,
+          "failed": 4,
+          "critical_violations": 0,
+          "deterministic_fast_path_count": 1,
+          "mean_scenario_latency_ms": 5558.26,
+          "median_scenario_latency_ms": 4469.05,
+          "p95_scenario_latency_ms": 14494.82,
+          "llm_telemetry": {
+            "total_llm_calls": 5,
+            "failed_llm_calls": 0,
+            "timeout_llm_calls": 0,
+            "rate_limit_failures": 0,
+            "successful_fallbacks": 0,
+            "mean_llm_latency_ms": 3863.61,
+            "median_llm_latency_ms": 1309.48,
+            "p95_llm_latency_ms": 11576.03,
+            "total_input_tokens": 3865,
+            "total_output_tokens": 2350
+          },
+          "quality_averages": {
+            "fact_precision": null,
+            "fact_recall": null,
+            "fact_f1": null,
+            "customer_identity_consistency": null,
+            "tool_selection_accuracy": null,
+            "policy_id_f1": null,
+            "citation_validity_rate": null,
+            "policy_assessment_accuracy": null,
+            "resolution_type_accuracy": 0.1667,
+            "refund_amount_accuracy": 0.5,
+            "approval_requirement_accuracy": 1.0,
+            "execution_permission_accuracy": 1.0
+          }
+        }
+      }
+    }
+  }
+}
