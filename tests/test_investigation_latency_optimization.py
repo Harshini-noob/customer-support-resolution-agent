@@ -131,7 +131,11 @@ async def test_tool_success_uses_compact_round2_payload_and_config(db_session: S
         ]
     )
 
-    cfg = InvestigationAgentConfig(timeout_seconds=120.0, keep_alive="10m")
+    cfg = InvestigationAgentConfig(
+        timeout_seconds=120.0,
+        keep_alive="10m",
+        deterministic_fast_path_enabled=False,
+    )
     assert cfg.max_tokens == 256
     agent = InvestigationAgent(llm, registry, config=cfg)
 
@@ -248,7 +252,11 @@ async def test_round2_timeout_retries_bounded_and_recovers(db_session: Session) 
             )
 
     svc = SupportWorkflowService(
-        investigation_agent=InvestigationAgent(llm, registry),
+        investigation_agent=InvestigationAgent(
+            llm,
+            registry,
+            config=InvestigationAgentConfig(deterministic_fast_path_enabled=False),
+        ),
         policy_agent=_StubPol(),
         resolution_agent=_StubRes(),
         checkpointer=MemorySaver(),
@@ -300,7 +308,11 @@ async def test_malformed_response_missing_facts_conflict_and_ownership(
     ctx1 = create_trusted_customer_context(cust1.id, auth_source="test", authenticated=True)
 
     # 1. Malformed LLM response -> FAILED
-    bad_agent = InvestigationAgent(_RecordingLLM([LLMInvalidResponseError("bad json")]), registry)
+    bad_agent = InvestigationAgent(
+        _RecordingLLM([LLMInvalidResponseError("bad json")]),
+        registry,
+        config=InvestigationAgentConfig(deterministic_fast_path_enabled=False),
+    )
     bad_res = await bad_agent.run(
         InvestigationAgentRequest(customer_request="Return", order_id=o1.id),
         context=ctx1,
@@ -373,6 +385,7 @@ async def test_malformed_response_missing_facts_conflict_and_ownership(
             ]
         ),
         registry,
+        config=InvestigationAgentConfig(deterministic_fast_path_enabled=False),
     )
     cross_res = await cross_agent.run(
         InvestigationAgentRequest(customer_request="Return", order_id=other_order.id),

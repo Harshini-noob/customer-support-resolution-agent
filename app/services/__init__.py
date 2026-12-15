@@ -6,6 +6,7 @@ from app.services.dependencies import (
     create_repository_bundle,
     get_repository_bundle,
 )
+from app.services.escalation_service import EscalationService
 from app.services.exceptions import (
     BusinessRuleViolationError,
     DatabaseOperationError,
@@ -36,6 +37,7 @@ __all__ = [
     "BaseService",
     "BusinessRuleViolationError",
     "DatabaseOperationError",
+    "EscalationService",
     "HumanApprovalService",
     "InvestigationService",
     "OutcomeVerificationService",

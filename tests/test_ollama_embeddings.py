@@ -74,79 +74,72 @@ def test_ollama_provider_success_batching_and_factory() -> None:
         OllamaEmbeddingProvider(dimension=0)
 
     fake_vecs = [[0.1] * 768, [0.2] * 768]
-    with patch(
-        "app.policies.embeddings.httpx.post",
-        return_value=_mock_httpx_response(200, {"embeddings": fake_vecs}),
-    ) as mock_post:
-        out = provider.embed_texts(["chunk one", "chunk two"])
+    mock_client = MagicMock()
+    mock_client.is_closed = False
+    mock_client.post.return_value = _mock_httpx_response(200, {"embeddings": fake_vecs})
+    provider = OllamaEmbeddingProvider(
+        model_name="nomic-embed-text",
+        dimension=768,
+        cache_enabled=False,
+        http_client=mock_client,
+    )
+    out = provider.embed_texts(["chunk one", "chunk two"])
 
     assert len(out) == 2
     assert len(out[0]) == 768
     assert len(out[1]) == 768
-    mock_post.assert_called_once()
-    call_kwargs = mock_post.call_args.kwargs
+    mock_client.post.assert_called_once()
+    call_kwargs = mock_client.post.call_args.kwargs
     assert call_kwargs["json"] == {
         "model": "nomic-embed-text",
         "input": ["chunk one", "chunk two"],
+        "keep_alive": "10m",
     }
 
 
 def test_ollama_provider_error_and_dimension_validation() -> None:
+    mock_client = MagicMock()
+    mock_client.is_closed = False
     provider = OllamaEmbeddingProvider(
         base_url="http://localhost:11434",
         model_name="nomic-embed-text",
         dimension=768,
+        cache_enabled=False,
+        http_client=mock_client,
     )
 
     # Connection error -> EmbeddingProviderError (never fake embeddings)
-    with patch(
-        "app.policies.embeddings.httpx.post",
-        side_effect=httpx.ConnectError("Connection refused"),
-    ):
-        with pytest.raises(EmbeddingProviderError):
-            provider.embed_texts(["hello"])
+    mock_client.post.side_effect = httpx.ConnectError("Connection refused")
+    with pytest.raises(EmbeddingProviderError):
+        provider.embed_texts(["hello"])
 
     # Timeout -> EmbeddingProviderError
-    with patch(
-        "app.policies.embeddings.httpx.post",
-        side_effect=httpx.ReadTimeout("Read timed out"),
-    ):
-        with pytest.raises(EmbeddingProviderError):
-            provider.embed_texts(["hello"])
+    mock_client.post.side_effect = httpx.ReadTimeout("Read timed out")
+    with pytest.raises(EmbeddingProviderError):
+        provider.embed_texts(["hello"])
 
     # HTTP 500 -> EmbeddingProviderError
-    with patch(
-        "app.policies.embeddings.httpx.post",
-        return_value=_mock_httpx_response(500, {"error": "server error"}),
-    ):
-        with pytest.raises(EmbeddingProviderError):
-            provider.embed_texts(["hello"])
+    mock_client.post.side_effect = None
+    mock_client.post.return_value = _mock_httpx_response(500, {"error": "server error"})
+    with pytest.raises(EmbeddingProviderError):
+        provider.embed_texts(["hello"])
 
     # Wrong dimension (1536 instead of 768) -> EmbeddingProviderError
-    with patch(
-        "app.policies.embeddings.httpx.post",
-        return_value=_mock_httpx_response(200, {"embeddings": [[0.1] * 1536]}),
-    ):
-        with pytest.raises(EmbeddingProviderError):
-            provider.embed_texts(["hello"])
+    mock_client.post.return_value = _mock_httpx_response(200, {"embeddings": [[0.1] * 1536]})
+    with pytest.raises(EmbeddingProviderError):
+        provider.embed_texts(["hello"])
 
     # Missing embeddings key -> EmbeddingProviderError
-    with patch(
-        "app.policies.embeddings.httpx.post",
-        return_value=_mock_httpx_response(200, {"unexpected": []}),
-    ):
-        with pytest.raises(EmbeddingProviderError):
-            provider.embed_texts(["hello"])
+    mock_client.post.return_value = _mock_httpx_response(200, {"unexpected": []})
+    with pytest.raises(EmbeddingProviderError):
+        provider.embed_texts(["hello"])
 
     # NaN value -> EmbeddingProviderError
-    with patch(
-        "app.policies.embeddings.httpx.post",
-        return_value=_mock_httpx_response(
-            200, {"embeddings": [[float("nan")] + [0.1] * 767]}
-        ),
-    ):
-        with pytest.raises(EmbeddingProviderError):
-            provider.embed_texts(["hello"])
+    mock_client.post.return_value = _mock_httpx_response(
+        200, {"embeddings": [[float("nan")] + [0.1] * 767]}
+    )
+    with pytest.raises(EmbeddingProviderError):
+        provider.embed_texts(["hello"])
 
 
 def test_ollama_768_reembedding_and_retrieval_integration(

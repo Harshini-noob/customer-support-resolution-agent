@@ -5,8 +5,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.db.models import ApprovalRequest
-from app.db.models.enums import ApprovalStatus, ResolutionType
+from app.db.models import ApprovalRequest, EscalationCase
+from app.db.models.enums import ApprovalStatus, EscalationStatus, ResolutionType
 from app.observability.redaction import sanitize_log_attributes
 from app.schemas.customer_api import (
     CustomerPolicyCitationResponse,
@@ -278,4 +278,137 @@ def to_reviewer_audit_event(record: AuditEventRecord) -> ReviewerAuditEventRespo
         actor_id=record.actor_id,
         created_at=record.created_at,
         metadata=sanitize_log_attributes(record.metadata_json),
+    )
+
+
+class ReviewerEscalationResolveRequest(BaseModel):
+    """Reviewer escalation resolution payload requiring a non-empty resolution note."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    resolution_notes: str = Field(..., min_length=1, max_length=2000)
+
+    @field_validator("resolution_notes")
+    @classmethod
+    def _clean_notes(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("resolution_notes must not be empty.")
+        return cleaned
+
+
+class ReviewerEscalationDismissRequest(BaseModel):
+    """Reviewer escalation dismissal payload requiring a non-empty reason."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    reason: str = Field(..., min_length=1, max_length=2000)
+
+    @field_validator("reason")
+    @classmethod
+    def _clean_reason(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("reason must not be empty.")
+        return cleaned
+
+
+class ReviewerEscalationItem(BaseModel):
+    """Summary item for the reviewer escalation inbox."""
+
+    model_config = ConfigDict(frozen=True)
+
+    escalation_id: str
+    thread_id: str
+    workflow_reference: str | None = None
+    customer_id: int
+    escalation_category: str
+    escalation_reason: str
+    source_stage: str
+    status: EscalationStatus
+    assigned_reviewer_id: str | None = None
+    created_at: datetime
+    updated_at: datetime
+    acknowledged_at: datetime | None = None
+    resolved_at: datetime | None = None
+
+
+class ReviewerEscalationListResponse(BaseModel):
+    """Paginated reviewer escalation inbox."""
+
+    model_config = ConfigDict(frozen=True)
+
+    escalations: list[ReviewerEscalationItem]
+    limit: int
+    offset: int
+
+
+class ReviewerEscalationDetailResponse(BaseModel):
+    """Reviewer-safe escalation detail including workflow reference and audit history."""
+
+    model_config = ConfigDict(frozen=True)
+
+    escalation_id: str
+    thread_id: str
+    workflow_reference: str | None = None
+    customer_id: int
+    escalation_category: str
+    escalation_reason: str
+    source_stage: str
+    policy_references: list[str] = Field(default_factory=list)
+    status: EscalationStatus
+    assigned_reviewer_id: str | None = None
+    resolution_notes: str | None = None
+    created_at: datetime
+    updated_at: datetime
+    acknowledged_at: datetime | None = None
+    resolved_at: datetime | None = None
+    audit_events: list[ReviewerAuditEventResponse] = Field(default_factory=list)
+
+
+def to_reviewer_escalation_item(
+    record: EscalationCase,
+    *,
+    workflow_reference: str | None = None,
+) -> ReviewerEscalationItem:
+    return ReviewerEscalationItem(
+        escalation_id=record.escalation_id,
+        thread_id=record.workflow_id,
+        workflow_reference=record.workflow_reference or workflow_reference,
+        customer_id=record.customer_id,
+        escalation_category=record.escalation_category,
+        escalation_reason=record.escalation_reason,
+        source_stage=record.source_stage,
+        status=record.status,
+        assigned_reviewer_id=record.assigned_reviewer_id,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+        acknowledged_at=record.acknowledged_at,
+        resolved_at=record.resolved_at,
+    )
+
+
+def to_reviewer_escalation_detail(
+    record: EscalationCase,
+    *,
+    audit_events: list[AuditEventRecord] | None = None,
+    workflow_reference: str | None = None,
+) -> ReviewerEscalationDetailResponse:
+    return ReviewerEscalationDetailResponse(
+        escalation_id=record.escalation_id,
+        thread_id=record.workflow_id,
+        workflow_reference=record.workflow_reference or workflow_reference,
+        customer_id=record.customer_id,
+        escalation_category=record.escalation_category,
+        escalation_reason=record.escalation_reason,
+        source_stage=record.source_stage,
+        policy_references=list(record.policy_references_json or []),
+        status=record.status,
+        assigned_reviewer_id=record.assigned_reviewer_id,
+        resolution_notes=record.resolution_notes,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+        acknowledged_at=record.acknowledged_at,
+        resolved_at=record.resolved_at,
+        audit_events=[to_reviewer_audit_event(e) for e in (audit_events or [])],
     )

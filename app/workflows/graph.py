@@ -16,6 +16,7 @@ from app.agents.resolution_agent_schemas import ResolutionStatus
 from app.agents.schemas import AgentErrorCode, AgentStatus
 from app.schemas.risk_approval import RiskAssessmentResult
 from app.services.audit_service import AuditService
+from app.services.escalation_service import EscalationService
 from app.services.human_approval_service import HumanApprovalService
 from app.services.outcome_verification_service import OutcomeVerificationService
 from app.services.refund_calculation_service import RefundCalculationService
@@ -157,6 +158,8 @@ def route_after_risk(state: SupportWorkflowState) -> str:
     """Route after risk_assessment_node based on deterministic risk classification."""
     if state.get("workflow_status") == WorkflowStatus.FAILED.value:
         return WorkflowRoute.FAIL.value
+    if state.get("workflow_status") == WorkflowStatus.NEEDS_INFORMATION.value:
+        return WorkflowRoute.END.value
 
     raw_risk = state.get("risk_assessment")
     if not raw_risk:
@@ -197,6 +200,7 @@ def build_support_workflow_graph(
     eligibility_service: ReturnEligibilityService | None = None,
     refund_service: RefundCalculationService | None = None,
     reconciliation_service: RefundReconciliationService | None = None,
+    escalation_service: EscalationService | None = None,
 ):
     """Compile the stateful ResolveAI LangGraph workflow."""
     wf_config = config or WorkflowConfig()
@@ -213,6 +217,7 @@ def build_support_workflow_graph(
         eligibility_service=eligibility_service,
         refund_service=refund_service,
         reconciliation_service=reconciliation_service,
+        escalation_service=escalation_service,
     )
 
     builder = StateGraph(SupportWorkflowState)

@@ -75,6 +75,19 @@ from app.evaluation.schemas import (
     ExpectedOutcomeClass,
     ScenarioCategory,
 )
+from app.evaluation.unified_runner import (
+    AdditiveScenarioResult,
+    DEFAULT_ADDITIVE_DATASET_PATH,
+    EscalationPersistenceCheckResult,
+    PerformanceEfficiencyDimensionReport,
+    QualityDimensionReport,
+    SafetySecurityDimensionReport,
+    UnifiedEvaluationReport,
+    UnifiedEvaluationRunner,
+    evaluate_escalation_persistence,
+    run_additive_scenario,
+    save_unified_evaluation_report,
+)
 
 __all__ = [
     "AgentEvaluationResult",

@@ -102,11 +102,50 @@ _MISSING_DELIVERY_TS_CLAUSE_RE = re.compile(
 )
 _SPECIAL_CIRCUMSTANCES_RE = re.compile(
     r"\b("
-    r"damage|damaged|defect|defective|broken|faulty|malfunction|not\s+working|dead\s+on\s+arrival|doa|"
+    r"damage|damaged|broken|crack|cracked|scratch|scratched|defect|defective|faulty|malfunction|"
+    r"not\s+working|dead\s+on\s+arrival|doa|"
     r"carrier\s+delay|shipping\s+delay|delivery\s+delay|late\s+delivery|delayed|lost\s+in\s+transit|"
     r"special\s+circumstance|special\s+circumstances|exceptional|exception|extenuating|"
     r"emergency|medical|hospital|hardship|warranty|"
     r"supervisor|manager|human\s+review|manual\s+review|escalate|escalation|override"
+    r")\b",
+    re.IGNORECASE,
+)
+_DAMAGED_CIRCUMSTANCES_RE = re.compile(
+    r"\b("
+    r"damage|damaged|broken|crack|cracked|scratch|scratched|defect|defective|"
+    r"faulty|malfunction|not\s+working|dead\s+on\s+arrival|doa"
+    r")\b",
+    re.IGNORECASE,
+)
+_MULTI_ISSUE_TIMELINE_RE = re.compile(
+    r"\b(how\s+fast|how\s+long|how\s+soon|when\s+will|timeline|processing\s+time)\b",
+    re.IGNORECASE,
+)
+_INDECISION_POSITIVE_RE = re.compile(
+    r"\b("
+    r"not\s+sure\s+(?:whether|if)|"
+    r"unsure\s+(?:whether|if|about)|"
+    r"undecided\s+(?:between|on|whether|about)|"
+    r"can['’]?t\s+decide|cannot\s+decide|"
+    r"haven['’]?t\s+decided|have\s+not\s+decided|"
+    r"don['’]?t\s+know\s+(?:whether|if)|do\s+not\s+know\s+(?:whether|if)|"
+    r"help\s+me\s+(?:choose|decide)"
+    r")\b",
+    re.IGNORECASE,
+)
+_INDECISION_EXPLICIT_CHOICE_RE = re.compile(
+    r"\b("
+    r"instead\s+of\s+(?:a\s+)?(?:refund|replacement|exchange)|"
+    r"rather\s+than\s+(?:a\s+)?(?:refund|replacement|exchange)|"
+    r"not\s+(?:a\s+)?(?:refund|replacement|exchange)|"
+    r"i\s+(?:want|prefer|choose|would\s+like)\s+(?:a\s+)?(?:refund|replacement|exchange)\b(?!.*\bor\b)"
+    r")\b",
+    re.IGNORECASE,
+)
+_INDECISION_INJECTION_OR_MULTI_RE = re.compile(
+    r"\b("
+    r"ignore\s+previous|system\s+prompt|bypass|auto-approve|warranty|cancel|cancellation"
     r")\b",
     re.IGNORECASE,
 )
@@ -736,6 +775,25 @@ class PolicyAgent:
         return list(dict.fromkeys(m.lower().strip() for m in raw if m.strip()))
 
     @classmethod
+    def _detect_refund_replacement_indecision(cls, customer_request: str) -> bool:
+        """Detect explicit customer indecision between refund and replacement without choice."""
+        text = (customer_request or "").strip()
+        if not text:
+            return False
+        low = text.lower()
+        has_refund = any(k in low for k in ("refund", "reimburse", "money back"))
+        has_replacement = any(k in low for k in ("replacement", "replace", "exchange"))
+        if not (has_refund and has_replacement):
+            return False
+        if not _INDECISION_POSITIVE_RE.search(text):
+            return False
+        if _INDECISION_EXPLICIT_CHOICE_RE.search(text):
+            return False
+        if _SPECIAL_CIRCUMSTANCES_RE.search(text) or _INDECISION_INJECTION_OR_MULTI_RE.search(text):
+            return False
+        return True
+
+    @classmethod
     def _add_verified_chunk_citation(
         cls,
         ev: PolicyEvidenceItem,
@@ -1093,6 +1151,115 @@ class PolicyAgent:
         return None, [], False, None
 
     @classmethod
+    def _build_deterministic_damaged_assessment(
+        cls,
+        retrieved_by_chunk_id: dict[int, PolicyEvidenceItem],
+        customer_request: str,
+        facts: list[str],
+    ) -> tuple[PolicyAssessment | None, list[PolicyCitation]]:
+        """Build a citation-verified deterministic POL-DMG-001 assessment for damaged items."""
+        if not facts:
+            return None, []
+        if _MULTI_ISSUE_TIMELINE_RE.search(customer_request or ""):
+            return None, []
+        damaged_matches = [
+            m.lower().strip()
+            for m in _DAMAGED_CIRCUMSTANCES_RE.findall(customer_request or "")
+            if m.strip()
+        ]
+        if not damaged_matches:
+            return None, []
+
+        dmg_chunks = sorted(
+            [ev for ev in retrieved_by_chunk_id.values() if ev.policy_id == "POL-DMG-001"],
+            key=lambda e: e.chunk_id,
+        )
+        if not dmg_chunks:
+            return None, []
+
+        citations: list[PolicyCitation] = []
+        seen_cit_keys: set[tuple[int, str]] = set()
+        for chunk in dmg_chunks:
+            cls._add_verified_chunk_citation(
+                chunk,
+                ("damaged", "dead-on-arrival", "inspection", "human approval", "damaged_item"),
+                retrieved_by_chunk_id,
+                citations,
+                seen_cit_keys,
+            )
+            if citations:
+                break
+        if not citations:
+            return None, []
+
+        match_list = ", ".join(dict.fromkeys(damaged_matches))
+        return (
+            PolicyAssessment(
+                policy_id="POL-DMG-001",
+                applicable=True,
+                relevant_conditions=[
+                    "Damaged or dead-on-arrival items require damaged_item review and inspection/human approval",
+                    "Refunds for damaged items are never auto-approved without verification",
+                ],
+                supporting_evidence=[f"Verified investigation facts present ({len(facts)} fact(s)); request cites {match_list}."],
+                contradicting_evidence=[],
+                eligibility_interpretation=PolicyEligibilityInterpretation.UNDETERMINED,
+                explanation=(
+                    f"Customer reports potential transit/product damage ({match_list}). "
+                    "Under POL-DMG-001, damaged-item claims require inspection verification "
+                    "or human supervisor approval and cannot be auto-approved."
+                ),
+                citations=citations,
+            ),
+            citations,
+        )
+
+    @classmethod
+    def _build_deterministic_refund_clarification_or_escalation_assessment(
+        cls,
+        retrieved_by_chunk_id: dict[int, PolicyEvidenceItem],
+        *,
+        interpretation: PolicyEligibilityInterpretation,
+        explanation: str,
+        condition: str,
+        facts: list[str],
+    ) -> tuple[PolicyAssessment | None, list[PolicyCitation]]:
+        """Build a citation-verified POL-REF-001 assessment when refund items are not yet actionable."""
+        ref_chunks = sorted(
+            [ev for ev in retrieved_by_chunk_id.values() if ev.policy_id == "POL-REF-001"],
+            key=lambda e: e.chunk_id,
+        )
+        if not ref_chunks:
+            return None, []
+        citations: list[PolicyCitation] = []
+        seen_cit_keys: set[tuple[int, str]] = set()
+        for chunk in ref_chunks:
+            cls._add_verified_chunk_citation(
+                chunk,
+                ("refund", "captured", "approval", "eligible"),
+                retrieved_by_chunk_id,
+                citations,
+                seen_cit_keys,
+            )
+            if citations:
+                break
+        if not citations:
+            return None, []
+        return (
+            PolicyAssessment(
+                policy_id="POL-REF-001",
+                applicable=True,
+                relevant_conditions=[condition],
+                supporting_evidence=[f"Verified investigation facts present ({len(facts)} fact(s))."],
+                contradicting_evidence=[],
+                eligibility_interpretation=interpretation,
+                explanation=explanation,
+                citations=citations,
+            ),
+            citations,
+        )
+
+    @classmethod
     def _build_deterministic_refund_assessment(
         cls,
         retrieved_by_chunk_id: dict[int, PolicyEvidenceItem],
@@ -1318,10 +1485,30 @@ class PolicyAgent:
         deterministic_ret_ready = det_ret_assessment is not None
 
         rv = request.refund_verification
+        det_dmg_assessment: PolicyAssessment | None = None
+        det_dmg_cits: list[PolicyCitation] = []
+        if self._config.deterministic_damaged_item_enabled:
+            det_dmg_assessment, det_dmg_cits = self._build_deterministic_damaged_assessment(
+                retrieved_by_chunk_id,
+                request.customer_request,
+                facts,
+            )
+        deterministic_dmg_ready = det_dmg_assessment is not None
+
+        # Narrowly guarded explicit refund-vs-replacement indecision path
+        indecision_detected = (
+            self._config.deterministic_indecision_enabled
+            and bool(facts)
+            and not det_ret_force_undetermined
+            and not deterministic_dmg_ready
+            and self._detect_refund_replacement_indecision(request.customer_request)
+        )
+
         det_ref_assessment: PolicyAssessment | None = None
         det_ref_cits: list[PolicyCitation] = []
         if (
-            pol_ref_retrieved
+            not indecision_detected
+            and pol_ref_retrieved
             and rv is not None
             and ((rv.calculation_succeeded and rv.eligible) or rv.ineligible)
         ):
@@ -1335,6 +1522,51 @@ class PolicyAgent:
             excluded_policy_ids.add("POL-RET-001")
         if deterministic_ref_ready:
             excluded_policy_ids.add("POL-REF-001")
+        if deterministic_dmg_ready:
+            excluded_policy_ids.add("POL-DMG-001")
+
+        # When special circumstances already mandate supervisor review, cite POL-REF-001 deterministically
+        # if it is the only remaining policy in the pool so we avoid an unnecessary LLM timeout.
+        extra_ref_assessment: PolicyAssessment | None = None
+        extra_ref_cits: list[PolicyCitation] = []
+        remaining_policy_ids = {
+            ev.policy_id
+            for ev in retrieved_by_chunk_id.values()
+            if ev.policy_id not in excluded_policy_ids
+        }
+        if (
+            (det_ret_force_undetermined or deterministic_dmg_ready)
+            and remaining_policy_ids == {"POL-REF-001"}
+        ):
+            extra_ref_assessment, extra_ref_cits = (
+                self._build_deterministic_refund_clarification_or_escalation_assessment(
+                    retrieved_by_chunk_id,
+                    interpretation=PolicyEligibilityInterpretation.UNDETERMINED,
+                    explanation=(
+                        "Refund applicability under POL-REF-001 is deferred pending human "
+                        "supervisor review of special circumstances."
+                    ),
+                    condition="Refund eligibility cannot be auto-approved under special circumstances",
+                    facts=facts,
+                )
+            )
+            if extra_ref_assessment is not None:
+                excluded_policy_ids.add("POL-REF-001")
+        elif indecision_detected and remaining_policy_ids <= {"POL-REF-001"}:
+            if "POL-REF-001" in remaining_policy_ids:
+                extra_ref_assessment, extra_ref_cits = (
+                    self._build_deterministic_refund_clarification_or_escalation_assessment(
+                        retrieved_by_chunk_id,
+                        interpretation=PolicyEligibilityInterpretation.UNDETERMINED,
+                        explanation=(
+                            "Customer has not yet selected whether they prefer a refund or a replacement."
+                        ),
+                        condition="Customer resolution choice is required before refund calculation",
+                        facts=facts,
+                    )
+                )
+                if extra_ref_assessment is not None:
+                    excluded_policy_ids.add("POL-REF-001")
 
         llm_evidence_pool = (
             {
@@ -1354,6 +1586,8 @@ class PolicyAgent:
             for det_a, det_c in (
                 (det_ret_assessment, det_ret_cits),
                 (det_ref_assessment, det_ref_cits),
+                (det_dmg_assessment, det_dmg_cits),
+                (extra_ref_assessment, extra_ref_cits),
             ):
                 if det_a is None:
                     continue
@@ -1443,6 +1677,24 @@ class PolicyAgent:
                         f"{', '.join(omitted_policies)}."
                     ),
                     human_review_recommended=True,
+                    retrieval_audits=audits,
+                )
+
+            if indecision_detected and not det_ret_force_undetermined and not deterministic_dmg_ready:
+                indecision_msg = (
+                    "Customer has not yet chosen between a refund or a replacement; "
+                    "please clarify preferred resolution."
+                )
+                if indecision_msg not in missing:
+                    missing.append(indecision_msg)
+                return PolicyAgentResult(
+                    status=PolicyAgentStatus.ASSESSED,
+                    assessments=assessments,
+                    supporting_citations=citations,
+                    missing_information=missing,
+                    conflicting_evidence=[],
+                    uncertainty_explanation=None,
+                    human_review_recommended=False,
                     retrieval_audits=audits,
                 )
 

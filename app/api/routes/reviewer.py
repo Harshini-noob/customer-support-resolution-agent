@@ -5,20 +5,27 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies.workflows import get_support_workflow_service
 from app.auth.dependencies import get_trusted_reviewer_context
-from app.db.models.enums import ApprovalStatus
+from app.db.models.enums import ApprovalStatus, EscalationStatus
 from app.db.session import get_db
 from app.repositories.workflow_reference_repository import WorkflowReferenceRepository
 from app.schemas.reviewer_api import (
     ReviewerApproveRequest,
     ReviewerAuditListResponse,
+    ReviewerEscalationDetailResponse,
+    ReviewerEscalationDismissRequest,
+    ReviewerEscalationListResponse,
+    ReviewerEscalationResolveRequest,
     ReviewerRejectRequest,
     ReviewerWorkflowDetailResponse,
     ReviewerWorkflowListResponse,
     to_reviewer_audit_event,
+    to_reviewer_escalation_detail,
+    to_reviewer_escalation_item,
     to_reviewer_queue_item,
     to_reviewer_workflow_detail,
 )
 from app.schemas.risk_approval import TrustedReviewerContext
+from app.services.escalation_service import EscalationService
 from app.services.exceptions import (
     BusinessRuleViolationError,
     OwnershipError,
@@ -36,6 +43,12 @@ def _get_reviewer_workspace_service(
     session: Session = Depends(get_db),
 ) -> ReviewerWorkspaceService:
     return ReviewerWorkspaceService(session)
+
+
+def _get_escalation_service(
+    session: Session = Depends(get_db),
+) -> EscalationService:
+    return EscalationService(session)
 
 
 def _http_error_from_service(exc: ServiceError) -> HTTPException:
@@ -223,3 +236,149 @@ async def get_reviewer_workflow_audit(
         workflow_reference=result.workflow_reference,
         events=[to_reviewer_audit_event(e) for e in events],
     )
+
+
+@router.get("/escalations", response_model=ReviewerEscalationListResponse)
+def list_reviewer_escalations(
+    status: EscalationStatus | None = Query(default=None),
+    category: str | None = Query(default=None, max_length=64),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    reviewer: TrustedReviewerContext = Depends(get_trusted_reviewer_context),
+    escalation_service: EscalationService = Depends(_get_escalation_service),
+    session: Session = Depends(get_db),
+) -> ReviewerEscalationListResponse:
+    """List persisted EscalationCase records for authenticated reviewers (newest first)."""
+    try:
+        records = escalation_service.list_escalations(
+            reviewer=reviewer,
+            status=status,
+            category=category,
+            limit=limit,
+            offset=offset,
+        )
+        ref_map = WorkflowReferenceRepository(session).get_reference_map(
+            [r.workflow_id for r in records]
+        )
+    except ServiceError as exc:
+        raise _http_error_from_service(exc) from exc
+
+    return ReviewerEscalationListResponse(
+        escalations=[
+            to_reviewer_escalation_item(
+                r, workflow_reference=ref_map.get(r.workflow_id)
+            )
+            for r in records
+        ],
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/escalations/{escalation_id}",
+    response_model=ReviewerEscalationDetailResponse,
+)
+def get_reviewer_escalation(
+    escalation_id: str,
+    reviewer: TrustedReviewerContext = Depends(get_trusted_reviewer_context),
+    escalation_service: EscalationService = Depends(_get_escalation_service),
+    session: Session = Depends(get_db),
+) -> ReviewerEscalationDetailResponse:
+    """Return reviewer-safe details and audit history for an escalation case."""
+    try:
+        case, events = escalation_service.get_escalation_detail(
+            reviewer=reviewer, escalation_id=escalation_id
+        )
+        ref_row = (
+            WorkflowReferenceRepository(session).get_by_thread_id(case.workflow_id)
+            if case.workflow_reference is None
+            else None
+        )
+    except ServiceError as exc:
+        raise _http_error_from_service(exc) from exc
+
+    return to_reviewer_escalation_detail(
+        case,
+        audit_events=events,
+        workflow_reference=ref_row.reference_number if ref_row is not None else None,
+    )
+
+
+@router.post(
+    "/escalations/{escalation_id}/acknowledge",
+    response_model=ReviewerEscalationDetailResponse,
+)
+def acknowledge_reviewer_escalation(
+    escalation_id: str,
+    reviewer: TrustedReviewerContext = Depends(get_trusted_reviewer_context),
+    escalation_service: EscalationService = Depends(_get_escalation_service),
+) -> ReviewerEscalationDetailResponse:
+    """Acknowledge an OPEN escalation case using server-derived reviewer identity."""
+    try:
+        escalation_service.acknowledge_escalation(
+            escalation_id=escalation_id,
+            reviewer=reviewer,
+        )
+        case, events = escalation_service.get_escalation_detail(
+            reviewer=reviewer,
+            escalation_id=escalation_id,
+        )
+    except ServiceError as exc:
+        raise _http_error_from_service(exc) from exc
+
+    return to_reviewer_escalation_detail(case, audit_events=events)
+
+
+@router.post(
+    "/escalations/{escalation_id}/resolve",
+    response_model=ReviewerEscalationDetailResponse,
+)
+def resolve_reviewer_escalation(
+    escalation_id: str,
+    payload: ReviewerEscalationResolveRequest,
+    reviewer: TrustedReviewerContext = Depends(get_trusted_reviewer_context),
+    escalation_service: EscalationService = Depends(_get_escalation_service),
+) -> ReviewerEscalationDetailResponse:
+    """Resolve an active escalation case without triggering approvals or financial execution."""
+    try:
+        escalation_service.resolve_escalation(
+            escalation_id=escalation_id,
+            reviewer=reviewer,
+            resolution_notes=payload.resolution_notes,
+        )
+        case, events = escalation_service.get_escalation_detail(
+            reviewer=reviewer,
+            escalation_id=escalation_id,
+        )
+    except ServiceError as exc:
+        raise _http_error_from_service(exc) from exc
+
+    return to_reviewer_escalation_detail(case, audit_events=events)
+
+
+@router.post(
+    "/escalations/{escalation_id}/dismiss",
+    response_model=ReviewerEscalationDetailResponse,
+)
+def dismiss_reviewer_escalation(
+    escalation_id: str,
+    payload: ReviewerEscalationDismissRequest,
+    reviewer: TrustedReviewerContext = Depends(get_trusted_reviewer_context),
+    escalation_service: EscalationService = Depends(_get_escalation_service),
+) -> ReviewerEscalationDetailResponse:
+    """Dismiss an active escalation case without triggering approvals or financial execution."""
+    try:
+        escalation_service.dismiss_escalation(
+            escalation_id=escalation_id,
+            reviewer=reviewer,
+            reason=payload.reason,
+        )
+        case, events = escalation_service.get_escalation_detail(
+            reviewer=reviewer,
+            escalation_id=escalation_id,
+        )
+    except ServiceError as exc:
+        raise _http_error_from_service(exc) from exc
+
+    return to_reviewer_escalation_detail(case, audit_events=events)

@@ -58,6 +58,12 @@ class AgentEvaluationResult(BaseModel):
     critical_violations: list[str] = Field(default_factory=list)
     errors: list[EvaluationError] = Field(default_factory=list)
     evaluated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    llm_call_count: int | None = Field(default=None, ge=0)
+    fast_path_used: bool | None = None
+    fast_path_type: str | None = None
+    embedding_cache_hits: int | None = Field(default=None, ge=0)
+    embedding_cache_misses: int | None = Field(default=None, ge=0)
+    duration_ms: float | None = Field(default=None, ge=0.0)
 
 
 class EvaluationRunSummary(BaseModel):

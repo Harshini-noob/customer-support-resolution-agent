@@ -154,43 +154,58 @@ async def test_ollama_chat_preserves_403_and_timeout_error_handling() -> None:
     ],
 )
 def test_ollama_embeddings_loopback_passes_trust_env_false(base_url: str) -> None:
+    from app.policies.embeddings import close_shared_embedding_clients
+
+    close_shared_embedding_clients()
     provider = OllamaEmbeddingProvider(
         base_url=base_url,
         model_name="nomic-embed-text",
         dimension=4,
         timeout_seconds=9.0,
+        cache_enabled=False,
     )
     mock_resp = MagicMock()
     mock_resp.raise_for_status.return_value = None
     mock_resp.json.return_value = {"embeddings": [[0.1, 0.2, 0.3, 0.4]]}
+    mock_client = MagicMock()
+    mock_client.is_closed = False
+    mock_client.post.return_value = mock_resp
 
-    with patch("app.policies.embeddings.httpx.post", return_value=mock_resp) as mock_post:
+    with patch("app.policies.embeddings.httpx.Client", return_value=mock_client) as mock_cls:
         vecs = provider.embed_texts(["return policy"])
 
+    close_shared_embedding_clients()
     assert vecs == [[0.1, 0.2, 0.3, 0.4]]
-    mock_post.assert_called_once()
-    assert mock_post.call_args.kwargs["trust_env"] is False
-    assert mock_post.call_args.kwargs["timeout"] == 9.0
+    mock_cls.assert_called_once()
+    assert mock_cls.call_args.kwargs["trust_env"] is False
+    assert mock_cls.call_args.kwargs["timeout"] == 9.0
 
 
 def test_ollama_embeddings_remote_url_retains_default_proxy_behavior() -> None:
+    from app.policies.embeddings import close_shared_embedding_clients
+
+    close_shared_embedding_clients()
     provider = OllamaEmbeddingProvider(
         base_url="https://ollama.example.com:11434",
         model_name="nomic-embed-text",
         dimension=4,
+        cache_enabled=False,
     )
     mock_resp = MagicMock()
     mock_resp.raise_for_status.return_value = None
     mock_resp.json.return_value = {"embeddings": [[0.1, 0.2, 0.3, 0.4]]}
+    mock_client = MagicMock()
+    mock_client.is_closed = False
+    mock_client.post.return_value = mock_resp
 
-    with patch("app.policies.embeddings.httpx.post", return_value=mock_resp) as mock_post:
+    with patch("app.policies.embeddings.httpx.Client", return_value=mock_client) as mock_cls:
         provider.embed_texts(["return policy"])
 
-    assert "trust_env" not in mock_post.call_args.kwargs
+    close_shared_embedding_clients()
+    assert mock_cls.call_args.kwargs["trust_env"] is True
 
-    with patch(
-        "app.policies.embeddings.httpx.post",
-        side_effect=httpx.ConnectError("Connection refused"),
-    ):
+    mock_client.post.side_effect = httpx.ConnectError("Connection refused")
+    with patch("app.policies.embeddings.httpx.Client", return_value=mock_client):
         with pytest.raises(EmbeddingProviderError):
             provider.embed_texts(["return policy"])
+    close_shared_embedding_clients()

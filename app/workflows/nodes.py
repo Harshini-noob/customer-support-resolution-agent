@@ -45,6 +45,7 @@ from app.schemas.risk_approval import (
     VerificationOutcomeStatus,
 )
 from app.services.audit_service import AuditService
+from app.services.escalation_service import EscalationService
 from app.services.exceptions import (
     BusinessRuleViolationError,
     OwnershipError,
@@ -151,6 +152,7 @@ class SupportWorkflowNodes:
         eligibility_service: ReturnEligibilityService | None = None,
         refund_service: RefundCalculationService | None = None,
         reconciliation_service: RefundReconciliationService | None = None,
+        escalation_service: EscalationService | None = None,
     ) -> None:
         self._investigation_agent = investigation_agent
         self._policy_agent = policy_agent
@@ -163,6 +165,7 @@ class SupportWorkflowNodes:
         self._eligibility_service = eligibility_service
         self._refund_service = refund_service
         self._reconciliation_service = reconciliation_service
+        self._escalation_service = escalation_service
 
     async def investigation_node(
         self, state: SupportWorkflowState, config: RunnableConfig
@@ -773,25 +776,151 @@ class SupportWorkflowNodes:
 
         return cls._DEFAULT_ESCALATION_REASON
 
+    @staticmethod
+    def _derive_escalation_category(state: SupportWorkflowState) -> str:
+        """Derive a structured escalation category from workflow state."""
+        raw_pol = state.get("policy_result")
+        if isinstance(raw_pol, dict):
+            pol_status = raw_pol.get("status")
+            if pol_status == PolicyAgentStatus.CONFLICTING_EVIDENCE.value:
+                return "conflicting_evidence"
+            if pol_status == PolicyAgentStatus.UNDETERMINED.value:
+                return "undetermined_policy"
+            if pol_status == PolicyAgentStatus.NO_RELEVANT_EVIDENCE.value:
+                return "no_relevant_evidence"
+            if pol_status in (
+                PolicyAgentStatus.FAILED.value,
+                PolicyAgentStatus.RETRIEVAL_UNAVAILABLE.value,
+            ):
+                return "policy_unavailable"
+
+        raw_res = state.get("resolution_result")
+        if isinstance(raw_res, dict):
+            res_status = raw_res.get("status")
+            proposal = raw_res.get("proposal")
+            proposal_type = (
+                proposal.get("resolution_type") if isinstance(proposal, dict) else None
+            )
+            if (
+                res_status == ResolutionStatus.REQUIRES_HUMAN_REVIEW.value
+                or proposal_type == ResolutionType.ESCALATION.value
+            ):
+                reason_text = str(state.get("escalation_reason") or "").lower()
+                if "special circumstance" in reason_text:
+                    return "special_circumstances"
+                return "resolution_escalated"
+            if res_status == ResolutionStatus.UNDETERMINED.value:
+                return "undetermined_resolution"
+            if res_status == ResolutionStatus.FAILED.value:
+                return "resolution_failed"
+
+        raw_inv = state.get("investigation_result")
+        if isinstance(raw_inv, dict):
+            inv_status = raw_inv.get("status")
+            if inv_status in (
+                AgentStatus.PARTIAL.value,
+                AgentStatus.FAILED.value,
+                AgentStatus.MAX_ROUNDS_REACHED.value,
+                AgentStatus.NEEDS_CLARIFICATION.value,
+            ):
+                return "investigation_incomplete"
+            if inv_status == AgentStatus.ESCALATED.value or raw_inv.get("needs_escalation"):
+                return "special_circumstances"
+
+        return "general"
+
+    @staticmethod
+    def _extract_policy_references(state: SupportWorkflowState) -> list[str]:
+        """Extract deduplicated policy document references from policy_result."""
+        raw_pol = state.get("policy_result")
+        if not isinstance(raw_pol, dict):
+            return []
+        refs: list[str] = []
+        seen: set[str] = set()
+        for assessment in raw_pol.get("assessments") or []:
+            if not isinstance(assessment, dict):
+                continue
+            for citation in assessment.get("citations") or []:
+                if isinstance(citation, dict):
+                    pid = citation.get("policy_id")
+                    if isinstance(pid, str) and pid and pid not in seen:
+                        seen.add(pid)
+                        refs.append(pid)
+        for citation in raw_pol.get("supporting_citations") or []:
+            if isinstance(citation, dict):
+                pid = citation.get("policy_id")
+                if isinstance(pid, str) and pid and pid not in seen:
+                    seen.add(pid)
+                    refs.append(pid)
+        return refs
+
     async def escalation_node(
         self, state: SupportWorkflowState, config: RunnableConfig
     ) -> dict[str, Any]:
-        """Finalize workflow in an explicit ESCALATED state."""
+        """Finalize workflow in an explicit ESCALATED state and persist EscalationCase."""
         seq = [*state.get("node_sequence", []), "escalation_node"]
         reason = self._select_escalation_reason(state)
 
+        escalation_id: int | None = None
+        if self._escalation_service is not None:
+            errors = list(state.get("errors", []))
+            trusted_ctx, ctx_err = _extract_trusted_context(state, config)
+            if ctx_err is not None or trusted_ctx is None:
+                if ctx_err is not None:
+                    errors.append(ctx_err.model_dump(mode="json"))
+                return {
+                    "current_stage": WorkflowStage.FAILED.value,
+                    "workflow_status": WorkflowStatus.FAILED.value,
+                    "node_sequence": seq,
+                    "errors": errors,
+                    "updated_at": _now_iso(),
+                }
+
+            source_stage = str(state.get("current_stage") or WorkflowStage.ESCALATION.value)
+            category = self._derive_escalation_category(state)
+            policy_refs = self._extract_policy_references(state)
+            try:
+                escalation, _created = self._escalation_service.record_escalation(
+                    workflow_id=state["thread_id"],
+                    customer_id=trusted_ctx.customer_id,
+                    escalation_reason=reason,
+                    escalation_category=category,
+                    source_stage=source_stage,
+                    policy_references=policy_refs,
+                )
+                escalation_id = escalation.id
+            except ServiceError as exc:
+                errors.append(
+                    WorkflowErrorRecord(
+                        stage=WorkflowStage.ESCALATION,
+                        code=exc.error_code,
+                        message=exc.message,
+                        retryable=False,
+                    ).model_dump(mode="json")
+                )
+                return {
+                    "current_stage": WorkflowStage.FAILED.value,
+                    "workflow_status": WorkflowStatus.FAILED.value,
+                    "node_sequence": seq,
+                    "errors": errors,
+                    "updated_at": _now_iso(),
+                }
+
         now = _now_iso()
+        completion_metadata: dict[str, Any] = {
+            "completed_at": now,
+            "escalated": True,
+            "human_review_recommended": True,
+        }
+        if escalation_id is not None:
+            completion_metadata["escalation_id"] = escalation_id
         return {
             "current_stage": WorkflowStage.ESCALATION.value,
             "workflow_status": WorkflowStatus.ESCALATED.value,
             "escalation_reason": reason,
             "node_sequence": seq,
             "updated_at": now,
-            "completion_metadata": {
-                "completed_at": now,
-                "escalated": True,
-                "human_review_recommended": True,
-            },
+            "completion_metadata": completion_metadata,
         }
 
     async def failure_node(

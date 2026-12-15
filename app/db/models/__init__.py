@@ -2,9 +2,11 @@ from app.db.base import Base
 from app.db.models.approval_request import ApprovalRequest
 from app.db.models.audit_event import AuditEvent
 from app.db.models.customer import Customer
+from app.db.models.escalation_case import EscalationCase
 from app.db.models.enums import (
     AccountRole,
     ApprovalStatus,
+    EscalationStatus,
     InspectionStatus,
     OrderStatus,
     PaymentStatus,
@@ -32,6 +34,8 @@ __all__ = [
     "AuditEvent",
     "Base",
     "Customer",
+    "EscalationCase",
+    "EscalationStatus",
     "InspectionStatus",
     "Order",
     "OrderItem",

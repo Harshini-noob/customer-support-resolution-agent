@@ -23,10 +23,15 @@ import {
 } from "@/features/customer/customerFormatters";
 import {
   computeSampleMetrics,
+  formatEscalationCategory,
   getApprovalStatusVariant,
+  getEscalationStatusVariant,
   getRiskLevelVariant,
 } from "@/features/reviewer/reviewerFormatters";
-import { useReviewerWorkflows } from "@/features/reviewer/useReviewerQueries";
+import {
+  useReviewerEscalations,
+  useReviewerWorkflows,
+} from "@/features/reviewer/useReviewerQueries";
 import { ApiClientError } from "@/lib/apiClient";
 import styles from "./ReviewerPages.module.css";
 
@@ -37,10 +42,16 @@ export function ReviewerDashboardPage() {
     limit: 5,
     offset: 0,
   });
+  const openEscalationsQuery = useReviewerEscalations({
+    status: "open",
+    limit: 5,
+    offset: 0,
+  });
 
   const sampleItems = sampleQuery.data?.workflows ?? [];
   const metrics = computeSampleMetrics(sampleItems);
   const pendingItems = pendingQuery.data?.workflows ?? [];
+  const openEscalations = openEscalationsQuery.data?.escalations ?? [];
   const completedDecisions = sampleItems
     .filter((item) => item.approval_status !== "pending")
     .slice(0, 5);
@@ -49,6 +60,10 @@ export function ReviewerDashboardPage() {
     sampleQuery.error instanceof ApiClientError ? sampleQuery.error : null;
   const pendingError =
     pendingQuery.error instanceof ApiClientError ? pendingQuery.error : null;
+  const escalationError =
+    openEscalationsQuery.error instanceof ApiClientError
+      ? openEscalationsQuery.error
+      : null;
 
   return (
     <div className={styles.stack}>
@@ -256,6 +271,66 @@ export function ReviewerDashboardPage() {
           )}
         </Card>
       </div>
+
+      <Card
+        title="Open Escalations"
+        subtitle="Escalated workflows requiring manual triage (separate from the approval queue)."
+        actions={
+          <Link to="/reviewer/escalations">
+            <Button variant="ghost" size="sm">
+              <span>Open Escalation Inbox</span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </Button>
+          </Link>
+        }
+      >
+        {openEscalationsQuery.isLoading ? (
+          <LoadingState label="Loading open escalations..." />
+        ) : escalationError ? (
+          <ErrorState
+            title="Unable to load open escalations"
+            message={escalationError.message}
+            correlationId={escalationError.correlationId}
+            onRetry={() => void openEscalationsQuery.refetch()}
+          />
+        ) : openEscalations.length === 0 ? (
+          <EmptyState
+            title="No open escalations."
+            description="Escalated workflows awaiting reviewer triage will appear here."
+          />
+        ) : (
+          <ul className={styles.list}>
+            {openEscalations.map((esc) => (
+              <li key={esc.escalation_id} className={styles.listItem}>
+                <div className={styles.itemPrimary}>
+                  <span className={styles.mono}>
+                    {formatWorkflowReference(
+                      esc.workflow_reference,
+                      esc.thread_id,
+                      "Workflow #",
+                    )}{" "}
+                    · {esc.escalation_id}
+                  </span>
+                  <span className={styles.itemMeta}>
+                    {formatEscalationCategory(esc.escalation_category)}
+                    {` · Created ${formatIsoDate(esc.created_at)}`}
+                  </span>
+                </div>
+                <div className={styles.itemActions}>
+                  <Badge variant={getEscalationStatusVariant(esc.status)}>
+                    {esc.status}
+                  </Badge>
+                  <Link to={`/reviewer/escalations/${esc.escalation_id}`}>
+                    <Button variant="secondary" size="sm">
+                      Inspect
+                    </Button>
+                  </Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
     </div>
   );
 }

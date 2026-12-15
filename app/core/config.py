@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     EMBEDDING_DIMENSION: int = 768
     EMBEDDING_API_KEY: SecretStr | None = None
     EMBEDDING_BATCH_SIZE: int = 16
+    EMBEDDING_KEEP_ALIVE: str = "10m"
+    EMBEDDING_CACHE_ENABLED: bool = True
+    EMBEDDING_CACHE_MAX_SIZE: int = 512
+    EMBEDDING_CACHE_TTL_SECONDS: float = 3600.0
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_TIMEOUT_SECONDS: float = 30.0
     POLICY_RETRIEVAL_TOP_K: int = 5

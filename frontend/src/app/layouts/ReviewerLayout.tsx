@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ClipboardCheck,
   LayoutDashboard,
   ListChecks,
@@ -23,6 +24,11 @@ const REVIEWER_NAV_ITEMS: readonly AppShellNavItem[] = [
     label: "Approval Queue",
     icon: <ListChecks size={18} />,
   },
+  {
+    to: "/reviewer/escalations",
+    label: "Escalations",
+    icon: <AlertTriangle size={18} />,
+  },
 ];
 
 function resolveReviewerBreadcrumbs(
@@ -37,6 +43,16 @@ function resolveReviewerBreadcrumbs(
   }
   if (pathname === "/reviewer/queue") {
     return [base, { label: "Approval Queue" }];
+  }
+  if (pathname === "/reviewer/escalations") {
+    return [base, { label: "Escalations" }];
+  }
+  if (pathname.startsWith("/reviewer/escalations/")) {
+    return [
+      base,
+      { label: "Escalations", to: "/reviewer/escalations" },
+      { label: "Escalation Detail" },
+    ];
   }
   if (pathname.startsWith("/reviewer/workflows/") && pathname.endsWith("/audit")) {
     const threadPath = pathname.slice(0, -"/audit".length);

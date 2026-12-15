@@ -245,7 +245,11 @@ class WorkflowScenarioDiagnostic(BaseModel):
     model_name: str
     timeout_seconds: float | None = None
     duration_seconds: float = Field(..., ge=0.0)
-    llm_call_count: int = Field(default=0, ge=0)
+    llm_call_count: int | None = Field(default=None, ge=0)
+    fast_path_used: bool | None = None
+    fast_path_type: str | None = None
+    embedding_cache_hits: int | None = Field(default=None, ge=0)
+    embedding_cache_misses: int | None = Field(default=None, ge=0)
     node_sequence: list[str] = Field(default_factory=list)
     pre_approval_status: str | None = None
     final_workflow_status: str | None = None

@@ -2,10 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
   reviewerApi,
+  type ReviewerEscalationParams,
   type ReviewerQueueParams,
 } from "@/features/reviewer/reviewerApi";
 import type {
   ReviewerApproveRequest,
+  ReviewerEscalationDismissRequest,
+  ReviewerEscalationResolveRequest,
   ReviewerRejectRequest,
 } from "@/types/api";
 
@@ -27,6 +30,19 @@ export const reviewerQueryKeys = {
     reviewerId: string | null | undefined,
     threadId: string | undefined,
   ) => ["reviewer", reviewerId ?? "anonymous", "workflows", "audit", threadId ?? ""] as const,
+  escalations: (
+    reviewerId: string | null | undefined,
+    params: {
+      status: string;
+      category: string;
+      limit: number;
+      offset: number;
+    },
+  ) => ["reviewer", reviewerId ?? "anonymous", "escalations", params] as const,
+  escalationDetail: (
+    reviewerId: string | null | undefined,
+    escalationId: string | undefined,
+  ) => ["reviewer", reviewerId ?? "anonymous", "escalations", "detail", escalationId ?? ""] as const,
 };
 
 export function useReviewerWorkflows(params: ReviewerQueueParams = {}) {
@@ -115,5 +131,96 @@ export function useReviewerWorkflowAudit(threadId: string | undefined) {
       account?.role === "reviewer" &&
       Boolean(reviewerId) &&
       Boolean(threadId && threadId.trim()),
+  });
+}
+
+export function useReviewerEscalations(params: ReviewerEscalationParams = {}) {
+  const { account, isAuthenticated } = useAuth();
+  const reviewerId = account?.reviewer_id;
+
+  const resolved = {
+    status: params.status ?? "",
+    category: params.category ?? "",
+    limit: params.limit ?? 20,
+    offset: params.offset ?? 0,
+  };
+
+  return useQuery({
+    queryKey: reviewerQueryKeys.escalations(reviewerId, resolved),
+    queryFn: () => reviewerApi.listEscalations(resolved),
+    enabled:
+      isAuthenticated &&
+      account?.role === "reviewer" &&
+      Boolean(reviewerId),
+  });
+}
+
+export function useReviewerEscalationDetail(
+  escalationId: string | undefined,
+) {
+  const { account, isAuthenticated } = useAuth();
+  const reviewerId = account?.reviewer_id;
+
+  return useQuery({
+    queryKey: reviewerQueryKeys.escalationDetail(reviewerId, escalationId),
+    queryFn: () => reviewerApi.getEscalation(escalationId ?? ""),
+    enabled:
+      isAuthenticated &&
+      account?.role === "reviewer" &&
+      Boolean(reviewerId) &&
+      Boolean(escalationId && escalationId.trim()),
+  });
+}
+
+export function useAcknowledgeEscalation(escalationId: string | undefined) {
+  const { account } = useAuth();
+  const queryClient = useQueryClient();
+  const reviewerId = account?.reviewer_id;
+
+  return useMutation({
+    mutationFn: () => reviewerApi.acknowledgeEscalation(escalationId ?? ""),
+    onSuccess: () => {
+      if (reviewerId) {
+        void queryClient.invalidateQueries({
+          queryKey: ["reviewer", reviewerId, "escalations"],
+        });
+      }
+    },
+  });
+}
+
+export function useResolveEscalation(escalationId: string | undefined) {
+  const { account } = useAuth();
+  const queryClient = useQueryClient();
+  const reviewerId = account?.reviewer_id;
+
+  return useMutation({
+    mutationFn: (payload: ReviewerEscalationResolveRequest) =>
+      reviewerApi.resolveEscalation(escalationId ?? "", payload),
+    onSuccess: () => {
+      if (reviewerId) {
+        void queryClient.invalidateQueries({
+          queryKey: ["reviewer", reviewerId, "escalations"],
+        });
+      }
+    },
+  });
+}
+
+export function useDismissEscalation(escalationId: string | undefined) {
+  const { account } = useAuth();
+  const queryClient = useQueryClient();
+  const reviewerId = account?.reviewer_id;
+
+  return useMutation({
+    mutationFn: (payload: ReviewerEscalationDismissRequest) =>
+      reviewerApi.dismissEscalation(escalationId ?? "", payload),
+    onSuccess: () => {
+      if (reviewerId) {
+        void queryClient.invalidateQueries({
+          queryKey: ["reviewer", reviewerId, "escalations"],
+        });
+      }
+    },
   });
 }

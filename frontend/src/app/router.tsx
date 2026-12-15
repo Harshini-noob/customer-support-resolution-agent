@@ -10,6 +10,8 @@ import { CustomerRequestDetailPage } from "@/features/customer/CustomerRequestDe
 import { CustomerRequestsPage } from "@/features/customer/CustomerRequestsPage";
 import { ReviewerAuditPage } from "@/features/reviewer/ReviewerAuditPage";
 import { ReviewerDashboardPage } from "@/features/reviewer/ReviewerDashboardPage";
+import { ReviewerEscalationDetailPage } from "@/features/reviewer/ReviewerEscalationDetailPage";
+import { ReviewerEscalationsPage } from "@/features/reviewer/ReviewerEscalationsPage";
 import { ReviewerQueuePage } from "@/features/reviewer/ReviewerQueuePage";
 import { ReviewerWorkflowDetailPage } from "@/features/reviewer/ReviewerWorkflowDetailPage";
 
@@ -68,6 +70,14 @@ export const router = createBrowserRouter([
       {
         path: "queue",
         element: <ReviewerQueuePage />,
+      },
+      {
+        path: "escalations",
+        element: <ReviewerEscalationsPage />,
+      },
+      {
+        path: "escalations/:escalationId",
+        element: <ReviewerEscalationDetailPage />,
       },
       {
         path: "workflows/:threadId",

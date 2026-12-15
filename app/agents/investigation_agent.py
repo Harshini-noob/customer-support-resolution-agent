@@ -4,6 +4,7 @@ import json
 import logging
 import re
 from datetime import datetime
+from time import perf_counter
 from typing import Any
 
 from app.agents.schemas import (
@@ -35,6 +36,7 @@ from app.llm.schemas import (
 from app.tools.context import TrustedCustomerContext
 from app.tools.registry import ToolRegistry
 from app.tools.schemas import ToolResult, ToolStatus
+from app.observability import log_event, start_span
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +62,18 @@ _EXPLICIT_ORDER_ID_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 
 
+def _extract_text_order_ids(texts: list[str]) -> set[int]:
+    """Extract explicit positive order IDs referenced in text."""
+    order_ids: set[int] = set()
+    for text in texts:
+        for pattern in _EXPLICIT_ORDER_ID_PATTERNS:
+            for match in pattern.finditer(text):
+                oid = int(match.group(1))
+                if oid > 0:
+                    order_ids.add(oid)
+    return order_ids
+
+
 def _extract_customer_order_ids(request: InvestigationAgentRequest) -> set[int]:
     """Extract trusted target order_id if present, otherwise explicit IDs from customer text."""
     if request.order_id is not None:
@@ -69,14 +83,15 @@ def _extract_customer_order_ids(request: InvestigationAgentRequest) -> set[int]:
         for msg in request.conversation_history
         if msg.role == LLMMessageRole.USER and msg.content
     ]
-    order_ids: set[int] = set()
-    for text in texts:
-        for pattern in _EXPLICIT_ORDER_ID_PATTERNS:
-            for match in pattern.finditer(text):
-                oid = int(match.group(1))
-                if oid > 0:
-                    order_ids.add(oid)
-    return order_ids
+    return _extract_text_order_ids(texts)
+
+
+def _build_deterministic_summary(verified_facts: list[str], order_id: int) -> str:
+    """Build a concise, strictly fact-grounded customer-facing summary."""
+    cleaned = [fact.strip() for fact in verified_facts if fact and fact.strip()]
+    if cleaned:
+        return " ".join(cleaned)
+    return f"Verified investigation facts for order #{order_id}."
 
 
 def _build_compact_tool_payload(
@@ -581,6 +596,58 @@ class InvestigationAgent:
         tool_payload = _build_compact_tool_payload(tc.name, result, facts)
         return tool_payload, audit, facts, err, False
 
+    def _check_fast_path_eligibility(
+        self,
+        request: InvestigationAgentRequest,
+        context: TrustedCustomerContext,
+    ) -> tuple[bool, str]:
+        """Determine whether the guarded deterministic investigation fast path is safe."""
+        if not self._config.deterministic_fast_path_enabled:
+            return False, "fast_path_disabled"
+        if not context.is_authenticated or context.customer_id <= 0:
+            return False, "invalid_trusted_context"
+        if request.order_id is None or request.order_id <= 0:
+            return False, "missing_order_id"
+        if request.conversation_history:
+            return False, "non_empty_history"
+        text_order_ids = _extract_text_order_ids([request.customer_request])
+        if text_order_ids - {request.order_id}:
+            return False, "ambiguous_order_reference"
+        if "investigate_customer" not in self._allowlist or not self._registry.has_tool(
+            "investigate_customer"
+        ):
+            return False, "tool_not_allowlisted"
+        return True, "eligible"
+
+    @staticmethod
+    def _record_fast_path_telemetry(
+        *,
+        eligible: bool,
+        used: bool,
+        reason: str,
+        llm_calls: int,
+        tool_duration_ms: float,
+        total_duration_ms: float,
+    ) -> None:
+        """Record sanitized fast-path observability attributes and structured log event."""
+        attrs = {
+            "investigation.fast_path.eligible": eligible,
+            "investigation.fast_path.used": used,
+            "investigation.fast_path.reason": reason,
+            "investigation.llm_calls": llm_calls,
+            "investigation.tool_duration_ms": tool_duration_ms,
+            "investigation.total_duration_ms": total_duration_ms,
+        }
+        with start_span("investigation.fast_path", attributes=attrs):
+            pass
+        log_event(
+            logger,
+            logging.INFO if used or eligible else logging.DEBUG,
+            "investigation.fast_path",
+            "Evaluated deterministic investigation fast path.",
+            attributes=attrs,
+        )
+
     async def run(
         self,
         request: InvestigationAgentRequest,
@@ -588,6 +655,7 @@ class InvestigationAgent:
         context: TrustedCustomerContext | None,
     ) -> InvestigationAgentResult:
         """Execute a bounded, read-only customer investigation."""
+        t_start = perf_counter()
         if (
             context is None
             or not isinstance(context, TrustedCustomerContext)
@@ -628,6 +696,113 @@ class InvestigationAgent:
         total_tool_calls = 0
         invalid_tool_calls = 0
         last_tool_error: AgentError | None = None
+
+        fast_path_eligible, fast_path_reason = self._check_fast_path_eligibility(
+            request, context
+        )
+        fast_path_tool_ms = 0.0
+        if fast_path_eligible and request.order_id is not None:
+            fast_tc = LLMToolCall(
+                id="fast_path_investigate_customer",
+                name="investigate_customer",
+                arguments={"customer_id": customer_id, "order_id": request.order_id},
+            )
+            t_tool = perf_counter()
+            tool_payload, audit, facts, tool_err, is_invalid = self._execute_tool_call(
+                fast_tc,
+                round_number=0,
+                context=context,
+                seen_calls=seen_calls,
+                grounded_order_ids=grounded_order_ids,
+                target_order_id=request.order_id,
+            )
+            fast_path_tool_ms = round((perf_counter() - t_tool) * 1000.0, 2)
+            total_tool_calls += 1
+            if audit is not None:
+                evidence_references.append(audit)
+                if audit.tool_name not in tools_invoked:
+                    tools_invoked.append(audit.tool_name)
+            for fact in facts:
+                if fact not in verified_facts:
+                    verified_facts.append(fact)
+
+            valid_fast_path = (
+                tool_err is None
+                and not is_invalid
+                and audit is not None
+                and audit.status == ToolStatus.SUCCESS
+                and bool(verified_facts)
+            )
+            if valid_fast_path:
+                total_ms = round((perf_counter() - t_start) * 1000.0, 2)
+                self._record_fast_path_telemetry(
+                    eligible=True,
+                    used=True,
+                    reason="eligible",
+                    llm_calls=0,
+                    tool_duration_ms=fast_path_tool_ms,
+                    total_duration_ms=total_ms,
+                )
+                return InvestigationAgentResult(
+                    customer_id=customer_id,
+                    original_request=request.customer_request,
+                    status=AgentStatus.COMPLETED,
+                    investigation_summary=(
+                        "Completed via deterministic fast path in 0 LLM round(s) "
+                        "using 1 tool call."
+                    ),
+                    verified_facts=verified_facts,
+                    tools_invoked=tools_invoked,
+                    evidence_references=evidence_references,
+                    customer_facing_response=_build_deterministic_summary(
+                        verified_facts, request.order_id
+                    ),
+                    needs_escalation=False,
+                    error=None,
+                )
+
+            # Fail-closed fallback: preserve tool outcome and prevent duplicate execution.
+            if tool_err is not None:
+                last_tool_error = tool_err
+            if is_invalid:
+                invalid_tool_calls += 1
+            fallback_reason = (
+                "tool_execution_failed"
+                if tool_err is not None or audit is None or audit.status != ToolStatus.SUCCESS
+                else "empty_verified_facts"
+            )
+            messages.append(
+                LLMMessage(
+                    role=LLMMessageRole.ASSISTANT,
+                    content="",
+                    tool_calls=[fast_tc],
+                )
+            )
+            messages.append(
+                LLMMessage(
+                    role=LLMMessageRole.TOOL,
+                    tool_name=fast_tc.name,
+                    tool_call_id=fast_tc.id,
+                    content=tool_payload,
+                )
+            )
+            self._record_fast_path_telemetry(
+                eligible=True,
+                used=False,
+                reason=fallback_reason,
+                llm_calls=0,
+                tool_duration_ms=fast_path_tool_ms,
+                total_duration_ms=round((perf_counter() - t_start) * 1000.0, 2),
+            )
+        else:
+            self._record_fast_path_telemetry(
+                eligible=False,
+                used=False,
+                reason=fast_path_reason,
+                llm_calls=0,
+                tool_duration_ms=0.0,
+                total_duration_ms=round((perf_counter() - t_start) * 1000.0, 2),
+            )
 
         for round_idx in range(1, self._config.max_rounds + 1):
             try:

@@ -238,3 +238,45 @@ export interface ReviewerAuditListResponse {
   workflow_reference?: string | null;
   events: ReviewerAuditEvent[];
 }
+
+export type EscalationStatus =
+  | "open"
+  | "acknowledged"
+  | "resolved"
+  | "dismissed";
+
+export interface ReviewerEscalationItem {
+  escalation_id: string;
+  thread_id: string;
+  workflow_reference?: string | null;
+  customer_id: number;
+  escalation_category: string;
+  escalation_reason: string;
+  source_stage: string;
+  status: EscalationStatus;
+  assigned_reviewer_id: string | null;
+  created_at: string;
+  updated_at: string;
+  acknowledged_at: string | null;
+  resolved_at: string | null;
+}
+
+export interface ReviewerEscalationListResponse {
+  escalations: ReviewerEscalationItem[];
+  limit: number;
+  offset: number;
+}
+
+export interface ReviewerEscalationDetailResponse extends ReviewerEscalationItem {
+  policy_references: string[];
+  resolution_notes: string | null;
+  audit_events: ReviewerAuditEvent[];
+}
+
+export interface ReviewerEscalationResolveRequest {
+  resolution_notes: string;
+}
+
+export interface ReviewerEscalationDismissRequest {
+  reason: string;
+}

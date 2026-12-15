@@ -71,6 +71,8 @@ class PolicyAgentConfig(BaseModel):
     structured_max_retries: int = Field(default=2, ge=0, le=5)
     timeout_seconds: float | None = Field(default=None, gt=0.0, le=600.0)
     keep_alive: str | int | None = None
+    deterministic_damaged_item_enabled: bool = True
+    deterministic_indecision_enabled: bool = True
 
 
 class RefundVerificationContext(BaseModel):

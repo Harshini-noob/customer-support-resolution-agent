@@ -76,6 +76,7 @@ class InvestigationAgentConfig(BaseModel):
     max_tokens: int = Field(default=256, ge=64, le=4096)
     timeout_seconds: float | None = Field(default=None, gt=0.0, le=600.0)
     keep_alive: str | int | None = None
+    deterministic_fast_path_enabled: bool = True
 
 
 class InvestigationAgentRequest(BaseModel):

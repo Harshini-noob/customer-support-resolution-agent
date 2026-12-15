@@ -77,6 +77,13 @@ class ApprovalStatus(StrEnum):
     CANCELLED = "cancelled"
 
 
+class EscalationStatus(StrEnum):
+    OPEN = "open"
+    ACKNOWLEDGED = "acknowledged"
+    RESOLVED = "resolved"
+    DISMISSED = "dismissed"
+
+
 class ResolutionType(StrEnum):
     """Supported customer support resolution proposal types."""
 

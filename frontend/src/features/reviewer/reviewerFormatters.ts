@@ -1,5 +1,9 @@
 import type { BadgeVariant } from "@/components";
-import type { ApprovalStatus, ReviewerWorkflowQueueItem } from "@/types/api";
+import type {
+  ApprovalStatus,
+  EscalationStatus,
+  ReviewerWorkflowQueueItem,
+} from "@/types/api";
 
 export function getRiskLevelVariant(riskLevel: string): BadgeVariant {
   switch (riskLevel.toLowerCase()) {
@@ -26,6 +30,29 @@ export function getApprovalStatusVariant(status: ApprovalStatus): BadgeVariant {
     case "cancelled":
       return "neutral";
   }
+}
+
+export function getEscalationStatusVariant(
+  status: EscalationStatus,
+): BadgeVariant {
+  switch (status) {
+    case "open":
+      return "warning";
+    case "acknowledged":
+      return "info";
+    case "resolved":
+      return "success";
+    case "dismissed":
+      return "neutral";
+  }
+}
+
+export function formatEscalationCategory(category: string): string {
+  return category
+    .split("_")
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
 }
 
 export interface ReviewerSampleMetrics {

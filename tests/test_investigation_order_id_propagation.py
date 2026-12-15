@@ -22,6 +22,7 @@ from app.agents.resolution_agent_schemas import (
 from app.agents.schemas import (
     AgentErrorCode,
     AgentStatus,
+    InvestigationAgentConfig,
     InvestigationAgentRequest,
 )
 from app.db.models import Base, Customer, Order, OrderStatus
@@ -120,7 +121,11 @@ async def test_investigation_node_forwards_trusted_order_id_without_text_mention
             ),
         ]
     )
-    inv_agent = InvestigationAgent(llm, registry)
+    inv_agent = InvestigationAgent(
+        llm,
+        registry,
+        config=InvestigationAgentConfig(deterministic_fast_path_enabled=False),
+    )
 
     class _FakePol(PolicyAgent):
         def __init__(self) -> None:

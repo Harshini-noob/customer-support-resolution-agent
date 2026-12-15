@@ -321,6 +321,12 @@ class OllamaLLMProvider:
 
     async def generate(self, request: LLMRequest) -> LLMResponse:
         """Generate a validated text response from local Ollama /api/chat."""
+        return await self._generate_once(request, mode="chat")
+
+    async def _generate_once(
+        self, request: LLMRequest, *, mode: str = "chat"
+    ) -> LLMResponse:
+        """Execute a single Ollama /api/chat request with one generation span."""
         payload = self._build_payload(request)
         effective_timeout = (
             request.config.timeout_seconds
@@ -333,7 +339,7 @@ class OllamaLLMProvider:
             attributes={
                 "llm.provider": self.provider_name,
                 "llm.model": self._model_name,
-                "llm.mode": "chat",
+                "llm.mode": mode,
             },
         ) as llm_span:
             try:
@@ -431,52 +437,11 @@ class OllamaLLMProvider:
             self._structured_max_retries if max_retries is None else max_retries
         )
         effective_config = config or self._default_config
-        start = perf_counter()
-        with start_span(
-            "llm.generate",
-            attributes={
-                "llm.provider": self.provider_name,
-                "llm.model": self._model_name,
-                "llm.mode": "structured",
-            },
-        ) as struct_span:
-            try:
-                result = await generate_structured_with_retries(
-                    self.generate,
-                    messages,
-                    schema,
-                    config=effective_config,
-                    max_retries=retries,
-                    use_native_json_schema=True,
-                )
-            except Exception as exc:
-                struct_span.set_attribute(
-                    "llm.duration_ms", round((perf_counter() - start) * 1000.0, 2)
-                )
-                struct_span.set_attribute("llm.outcome", "error")
-                mark_span_error(
-                    struct_span,
-                    code=getattr(exc, "error_code", "invalid_structured_output"),
-                    message=str(exc),
-                    error_type=exc.__class__.__name__,
-                )
-                raise
-            struct_span.set_attribute(
-                "llm.duration_ms", round((perf_counter() - start) * 1000.0, 2)
-            )
-            struct_span.set_attribute("llm.outcome", "ok")
-            struct_span.set_attribute("llm.attempts", result.attempts)
-            usage_reported = (
-                result.usage.prompt_tokens is not None
-                and result.usage.completion_tokens is not None
-            )
-            struct_span.set_attribute("llm.usage_reported", usage_reported)
-            if result.usage.prompt_tokens is not None:
-                struct_span.set_attribute("llm.prompt_tokens", result.usage.prompt_tokens)
-            if result.usage.completion_tokens is not None:
-                struct_span.set_attribute(
-                    "llm.completion_tokens", result.usage.completion_tokens
-                )
-            if result.usage.total_tokens is not None:
-                struct_span.set_attribute("llm.total_tokens", result.usage.total_tokens)
-            return result
+        return await generate_structured_with_retries(
+            lambda req: self._generate_once(req, mode="structured"),
+            messages,
+            schema,
+            config=effective_config,
+            max_retries=retries,
+            use_native_json_schema=True,
+        )

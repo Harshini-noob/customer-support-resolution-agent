@@ -349,3 +349,19 @@
     grid-template-columns: 1fr;
   }
 }
+
+.noticeBanner {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-subtle);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.decisionForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}

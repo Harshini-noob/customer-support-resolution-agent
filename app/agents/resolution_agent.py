@@ -69,6 +69,23 @@ _SPECIAL_CIRCUMSTANCES_RE = re.compile(
 )
 _ORDER_REF_RE = re.compile(r"\border\s*#?\s*(\d+)\b", re.IGNORECASE)
 _ITEM_REF_RE = re.compile(r"\bitem\s*#?\s*(\d+)\b", re.IGNORECASE)
+_INFORMATIONAL_STATUS_INTENT_RE = re.compile(
+    r"\b("
+    r"order\s+status|delivery\s+status|shipping\s+status|shipment\s+status|"
+    r"tracking(\s+number|\s+status|\s+info|\s+information)?|"
+    r"where\s+is\s+my\s+order|when\s+will\s+(my\s+order|it)\s+arrive|"
+    r"check\s+(the\s+)?status|status\s+of\s+(my\s+)?order"
+    r")\b",
+    re.IGNORECASE,
+)
+_NO_ACTION_DISQUALIFIER_RE = re.compile(
+    r"\b("
+    r"return|returns|returning|dispute|chargeback|"
+    r"missing|wrong\s+item|never\s+received|not\s+received|didn'?t\s+receive|did\s+not\s+receive|"
+    r"ignore\s+previous|system\s+prompt|jailbreak|bypass|approve|execute|credit|compensation"
+    r")\b",
+    re.IGNORECASE,
+)
 
 _SYSTEM_PROMPT = (
     "You are ResolveAI's Proposal-Only Resolution Agent. "
@@ -744,6 +761,153 @@ class ResolutionAgent:
             for a in applicable_assessments
         )
 
+    def _check_no_action_fast_path_eligibility(
+        self,
+        request: ResolutionAgentRequest,
+        permitted: set[ResolutionType],
+        order_id: int | None,
+    ) -> bool:
+        """Return True only for unambiguous, verified informational/order-status inquiries."""
+        if order_id is None or order_id <= 0:
+            return False
+        if request.selected_refund_items:
+            return False
+        if ResolutionType.NO_ACTION not in permitted:
+            return False
+
+        inv = request.investigation_result
+        if (
+            inv.status != AgentStatus.COMPLETED
+            or inv.needs_escalation
+            or not inv.verified_facts
+            or not inv.evidence_references
+        ):
+            return False
+
+        req_text = request.customer_request
+        if not _INFORMATIONAL_STATUS_INTENT_RE.search(req_text):
+            return False
+        if _EXPLICIT_REFUND_INTENT_RE.search(req_text):
+            return False
+        if _AMBIGUOUS_OR_NON_REFUND_INTENT_RE.search(req_text):
+            return False
+        if _SPECIAL_CIRCUMSTANCES_RE.search(req_text):
+            return False
+        if _NO_ACTION_DISQUALIFIER_RE.search(req_text):
+            return False
+
+        mentioned_orders = _ORDER_REF_RE.findall(req_text)
+        if any(int(oid) != order_id for oid in mentioned_orders):
+            return False
+        if _ITEM_REF_RE.search(req_text):
+            return False
+
+        facts_text = " ".join(inv.verified_facts)
+        if not re.search(rf"\b(?:target\s+)?order\s*#?\s*{order_id}\b", facts_text, re.IGNORECASE):
+            return False
+
+        pol = request.policy_result
+        if (
+            pol.status != PolicyAgentStatus.ASSESSED
+            or pol.human_review_recommended
+            or pol.conflicting_evidence
+            or pol.missing_information
+        ):
+            return False
+        if any(
+            a.applicable
+            and a.eligibility_interpretation
+            in (
+                PolicyEligibilityInterpretation.INELIGIBLE,
+                PolicyEligibilityInterpretation.UNDETERMINED,
+            )
+            for a in pol.assessments
+        ):
+            return False
+        return True
+
+    def _try_deterministic_no_action_fast_path(
+        self,
+        *,
+        request: ResolutionAgentRequest,
+        customer_id: int,
+        order_id: int | None,
+        permitted: set[ResolutionType],
+        evidence_refs: list[ToolInvocationAudit],
+    ) -> ResolutionAgentResult | None:
+        """Build a proposal-only NO_ACTION result for verified informational inquiries."""
+        if not self._check_no_action_fast_path_eligibility(request, permitted, order_id):
+            return None
+
+        assert order_id is not None
+        (
+            det_status,
+            det_records,
+            _refund_minor,
+            _refund_currency,
+            human_review,
+            det_err,
+        ) = self._run_deterministic_validation(
+            resolution_type=ResolutionType.NO_ACTION,
+            customer_id=customer_id,
+            order_id=order_id,
+            request=request,
+        )
+
+        if det_status != ResolutionStatus.PROPOSED or det_err is not None:
+            return None
+
+        inv = request.investigation_result
+        facts = list(dict.fromkeys(inv.verified_facts))
+        citations = list(request.policy_result.supporting_citations)
+        policy_ids = sorted({a.policy_id for a in request.policy_result.assessments})
+        policy_versions = sorted({c.policy_version for c in citations})
+        base_summary = (
+            inv.customer_facing_response.strip()
+            or inv.investigation_summary.strip()
+            or f"Verified status information for order #{order_id}."
+        )
+        explanation = (
+            f"{base_summary} No financial or external action was executed."
+        )
+
+        proposal = ResolutionProposal(
+            resolution_type=ResolutionType.NO_ACTION,
+            proposed_action=(
+                f"Provide verified order status information for order #{order_id} "
+                "with no financial or external action."
+            ),
+            explanation=explanation,
+            supporting_facts=facts,
+            supporting_citations=citations,
+            applicable_policy_ids=policy_ids,
+            applicable_policy_versions=policy_versions,
+            required_conditions=[],
+            missing_information=[],
+            estimated_refund_minor=None,
+            currency=None,
+            validation_status=det_status,
+            human_review_recommended=human_review,
+            rejection_or_escalation_reason=None,
+            executed=False,
+            approved=False,
+        )
+
+        return ResolutionAgentResult(
+            customer_id=customer_id,
+            order_id=order_id,
+            status=det_status,
+            proposal=proposal,
+            deterministic_validations=det_records,
+            supporting_evidence_references=evidence_refs,
+            human_review_recommended=human_review,
+            error=None,
+            audit_metadata={
+                "fast_path": "deterministic_no_action",
+                "llm_skipped": True,
+            },
+        )
+
     async def run(
         self,
         request: ResolutionAgentRequest,
@@ -922,6 +1086,54 @@ class ResolutionAgent:
         )
         if fast_path_result is not None:
             return fast_path_result
+
+        no_action_fast_path = self._try_deterministic_no_action_fast_path(
+            request=request,
+            customer_id=customer_id,
+            order_id=order_id,
+            permitted=permitted,
+            evidence_refs=evidence_refs,
+        )
+        if no_action_fast_path is not None:
+            return no_action_fast_path
+
+        if (
+            request.policy_result.status == PolicyAgentStatus.ASSESSED
+            and not request.policy_result.human_review_recommended
+            and not request.selected_refund_items
+            and any(
+                "chosen between a refund or a replacement" in m.lower()
+                for m in request.policy_result.missing_information
+            )
+        ):
+            return ResolutionAgentResult(
+                customer_id=customer_id,
+                order_id=order_id,
+                status=ResolutionStatus.NEEDS_INFORMATION,
+                proposal=ResolutionProposal(
+                    resolution_type=ResolutionType.REQUEST_INFORMATION,
+                    proposed_action=(
+                        "Ask customer to choose between a refund or a replacement "
+                        "for this order."
+                    ),
+                    explanation=(
+                        "Customer has not yet decided between a refund or a replacement. "
+                        "No refund was calculated and no replacement was authorized."
+                    ),
+                    supporting_citations=list(request.policy_result.supporting_citations),
+                    validation_status=ResolutionStatus.NEEDS_INFORMATION,
+                    human_review_recommended=False,
+                ),
+                supporting_evidence_references=evidence_refs,
+                human_review_recommended=False,
+                error=ResolutionAgentError(
+                    code=ResolutionErrorCode.INSUFFICIENT_EVIDENCE,
+                    message=(
+                        "Please specify whether you would like a refund or a replacement "
+                        "for this order."
+                    ),
+                ),
+            )
 
         prompt = self._build_prompt(request, permitted, order_id)
         gen_config = LLMGenerationConfig(

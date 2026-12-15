@@ -43,6 +43,7 @@ from app.services.refund_calculation_service import RefundCalculationService
 from app.services.refund_reconciliation_service import RefundReconciliationService
 from app.services.return_eligibility_service import ReturnEligibilityService
 from app.services.audit_service import AuditService
+from app.services.escalation_service import EscalationService
 from app.services.exceptions import (
     BusinessRuleViolationError,
     OwnershipError,
@@ -125,6 +126,7 @@ class SupportWorkflowService:
         eligibility_service: ReturnEligibilityService | None = None,
         refund_service: RefundCalculationService | None = None,
         reconciliation_service: RefundReconciliationService | None = None,
+        escalation_service: EscalationService | None = None,
         workflow_ref_repo: WorkflowReferenceRepository | None = None,
     ) -> None:
         self._config = config or WorkflowConfig(
@@ -150,6 +152,7 @@ class SupportWorkflowService:
             eligibility_service=eligibility_service,
             refund_service=refund_service,
             reconciliation_service=reconciliation_service,
+            escalation_service=escalation_service,
         )
 
     def _runnable_config(

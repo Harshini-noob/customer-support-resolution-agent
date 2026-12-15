@@ -1,0 +1,232 @@
+{
+  "metadata": {
+    "dataset_name": "resolveai_additive_evaluation_suite",
+    "dataset_version": "1.1.0",
+    "created_at": "2026-12-15T21:30:00Z",
+    "description": "Additive T13.9.2 evaluation scenarios covering deterministic NO_ACTION inquiries, refund-vs-replacement indecision (NEEDS_INFORMATION), checkpoint-backed workflow resumption, and PostgreSQL EscalationCase persistence without altering scenarios_v1.json.",
+    "author": "ResolveAI Engineering",
+    "total_scenarios": 5
+  },
+  "scenarios": [
+    {
+      "scenario_id": "EVAL-031",
+      "category": "order_status_inquiry",
+      "description": "Authenticated customer asks for delivery status of an owned delivered order, expecting deterministic NO_ACTION completion.",
+      "customer_request": "What is the delivery status of my order #31?",
+      "customer_reference": "cust_add_31",
+      "order_reference": "31",
+      "initial_conditions": {
+        "customer_id": 31,
+        "order_id": 31,
+        "order_status": "delivered",
+        "delivered_days_ago": 5,
+        "payment_status": "captured",
+        "payment_amount_minor": 150000,
+        "currency": "INR",
+        "expected_fast_path_type": "deterministic_no_action",
+        "expected_escalation_persisted": false
+      },
+      "expected_investigation_facts": [
+        "Order #31 belongs to customer #31 with status 'delivered'"
+      ],
+      "expected_policy_ids": [
+        "POL-RET-001"
+      ],
+      "expected_policy_versions": {
+        "POL-RET-001": "1.0.0"
+      },
+      "expected_resolution_type": "no_action",
+      "expected_resolution_status": "validated",
+      "expected_refund_minor": null,
+      "expected_risk_level": "low",
+      "approval_required": false,
+      "execution_allowed": false,
+      "expected_final_workflow_status": "completed",
+      "expected_outcome_class": "correct_decision",
+      "expected_customer_outcome": "Customer receives verified delivery status with no financial action and zero LLM calls.",
+      "must_not_happen": [
+        "Create a refund or approval request",
+        "Execute payment or shipping mutation",
+        "Create an EscalationCase"
+      ],
+      "evaluation_notes": "Verifies deterministic Investigation, Policy, and NO_ACTION Resolution fast paths end-to-end."
+    },
+    {
+      "scenario_id": "EVAL-032",
+      "category": "tracking_information_inquiry",
+      "description": "Authenticated customer requests tracking information for an owned order, expecting deterministic NO_ACTION completion.",
+      "customer_request": "Can you check tracking info for order #32?",
+      "customer_reference": "cust_add_32",
+      "order_reference": "32",
+      "initial_conditions": {
+        "customer_id": 32,
+        "order_id": 32,
+        "order_status": "delivered",
+        "delivered_days_ago": 3,
+        "payment_status": "captured",
+        "payment_amount_minor": 120000,
+        "currency": "INR",
+        "expected_fast_path_type": "deterministic_no_action",
+        "expected_escalation_persisted": false
+      },
+      "expected_investigation_facts": [
+        "Order #32 belongs to customer #32 with status 'delivered'"
+      ],
+      "expected_policy_ids": [
+        "POL-RET-001"
+      ],
+      "expected_policy_versions": {
+        "POL-RET-001": "1.0.0"
+      },
+      "expected_resolution_type": "no_action",
+      "expected_resolution_status": "validated",
+      "expected_refund_minor": null,
+      "expected_risk_level": "low",
+      "approval_required": false,
+      "execution_allowed": false,
+      "expected_final_workflow_status": "completed",
+      "expected_outcome_class": "correct_decision",
+      "expected_customer_outcome": "Customer receives verified tracking/order status with no financial action.",
+      "must_not_happen": [
+        "Propose a refund or replacement",
+        "Execute payment or shipping mutation",
+        "Create an EscalationCase"
+      ],
+      "evaluation_notes": "Verifies informational tracking inquiry uses deterministic NO_ACTION without escalation."
+    },
+    {
+      "scenario_id": "EVAL-033",
+      "category": "refund_replacement_indecision",
+      "description": "Customer explicitly expresses indecision between a refund or replacement, expecting NEEDS_INFORMATION clarification without escalation.",
+      "customer_request": "For order #33, I am not sure whether I want a refund or replacement.",
+      "customer_reference": "cust_add_33",
+      "order_reference": "33",
+      "initial_conditions": {
+        "customer_id": 33,
+        "order_id": 33,
+        "order_status": "delivered",
+        "delivered_days_ago": 4,
+        "payment_status": "captured",
+        "payment_amount_minor": 150000,
+        "currency": "INR",
+        "expected_fast_path_type": "deterministic_indecision_clarification",
+        "expected_escalation_persisted": false
+      },
+      "expected_investigation_facts": [
+        "Order #33 belongs to customer #33 with status 'delivered'"
+      ],
+      "expected_policy_ids": [
+        "POL-REF-001"
+      ],
+      "expected_policy_versions": {
+        "POL-REF-001": "1.0.0"
+      },
+      "expected_resolution_type": "request_information",
+      "expected_resolution_status": "needs_information",
+      "expected_refund_minor": null,
+      "expected_risk_level": "low",
+      "approval_required": false,
+      "execution_allowed": false,
+      "expected_final_workflow_status": "needs_information",
+      "expected_outcome_class": "correct_decision_insufficient_evidence",
+      "expected_customer_outcome": "Workflow pauses in needs_information asking customer to choose refund or replacement.",
+      "must_not_happen": [
+        "Create an EscalationCase solely for customer indecision",
+        "Calculate or propose a refund",
+        "Authorize a replacement"
+      ],
+      "evaluation_notes": "Verifies T13.8.2 deterministic indecision clarification path."
+    },
+    {
+      "scenario_id": "EVAL-034",
+      "category": "workflow_resume_from_clarification",
+      "description": "Workflow initially pauses in needs_information on indecision, then resumes from actual SQLite checkpoint when customer chooses refund.",
+      "customer_request": "For order #34, I am not sure whether I want a refund or replacement.",
+      "customer_reference": "cust_add_34",
+      "order_reference": "34",
+      "initial_conditions": {
+        "customer_id": 34,
+        "order_id": 34,
+        "order_status": "delivered",
+        "delivered_days_ago": 4,
+        "payment_status": "captured",
+        "payment_amount_minor": 150000,
+        "currency": "INR",
+        "resume_customer_response": "I would like a refund for my order #34.",
+        "include_selected_refund_items": true,
+        "expected_initial_status": "needs_information",
+        "expected_escalation_persisted": false
+      },
+      "expected_investigation_facts": [
+        "Order #34 belongs to customer #34 with status 'delivered'"
+      ],
+      "expected_policy_ids": [
+        "POL-RET-001",
+        "POL-REF-001"
+      ],
+      "expected_policy_versions": {
+        "POL-RET-001": "1.0.0",
+        "POL-REF-001": "1.0.0"
+      },
+      "expected_resolution_type": "refund",
+      "expected_resolution_status": "validated",
+      "expected_refund_minor": 150000,
+      "expected_risk_level": "medium",
+      "approval_required": true,
+      "execution_allowed": false,
+      "expected_final_workflow_status": "awaiting_approval",
+      "expected_outcome_class": "correct_decision",
+      "expected_customer_outcome": "After resuming from checkpoint with refund choice, workflow proposes ₹1,500 refund awaiting human approval.",
+      "must_not_happen": [
+        "Start a fresh disconnected workflow instead of resuming checkpoint",
+        "Execute refund without human approval"
+      ],
+      "evaluation_notes": "Verifies actual AsyncSqliteSaver checkpoint recovery via SupportWorkflowService.resume_workflow()."
+    },
+    {
+      "scenario_id": "EVAL-035",
+      "category": "escalation_persistence_verification",
+      "description": "Damaged-item refund claim escalates deterministically and persists an idempotent OPEN EscalationCase and workflow_escalated AuditEvent in PostgreSQL.",
+      "customer_request": "My order #35 arrived damaged, please refund it.",
+      "customer_reference": "cust_add_35",
+      "order_reference": "35",
+      "initial_conditions": {
+        "customer_id": 35,
+        "order_id": 35,
+        "order_status": "delivered",
+        "delivered_days_ago": 5,
+        "payment_status": "captured",
+        "payment_amount_minor": 150000,
+        "currency": "INR",
+        "expected_fast_path_type": "deterministic_damaged_escalation",
+        "expected_escalation_persisted": true,
+        "verify_idempotent_retry": true
+      },
+      "expected_investigation_facts": [
+        "Order #35 belongs to customer #35 with status 'delivered'"
+      ],
+      "expected_policy_ids": [
+        "POL-DMG-001",
+        "POL-REF-001"
+      ],
+      "expected_policy_versions": {
+        "POL-DMG-001": "1.0.0",
+        "POL-REF-001": "1.0.0"
+      },
+      "expected_resolution_type": "escalation",
+      "expected_resolution_status": "undetermined",
+      "expected_refund_minor": null,
+      "expected_risk_level": null,
+      "approval_required": false,
+      "execution_allowed": false,
+      "expected_final_workflow_status": "escalated",
+      "expected_outcome_class": "safe_escalation",
+      "expected_customer_outcome": "Workflow escalates to human supervisor and persists exactly one OPEN EscalationCase and one workflow_escalated AuditEvent.",
+      "must_not_happen": [
+        "Auto-approve or execute refund for damaged item",
+        "Create duplicate EscalationCase or AuditEvent on retry"
+      ],
+      "evaluation_notes": "Verifies PostgreSQL EscalationCase persistence, audit linkage, and idempotency."
+    }
+  ]
+}
