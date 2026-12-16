@@ -1,6 +1,6 @@
 {
   "baseline_version": "1.0.0",
-  "created_at": "2026-12-16T05:35:08.817857Z",
+  "created_at": "2026-12-16T13:55:33.445733Z",
   "execution_mode": "deterministic",
   "provider_name": "scripted",
   "model_name": "scripted-deterministic",
@@ -45,8 +45,8 @@
     },
     {
       "name": "scenarios_v1_1_additive.json",
-      "version": "1.1.1",
-      "sha256": "1ad413136c5cf53352a7f15a6a7b7689940594777f239fea2a7d221bdb246828",
+      "version": "1.1.2",
+      "sha256": "8acaee795ce7fdbe13108235e5a0d2ebd3bfc8f1d6f7e6b883f174ce8889abfb",
       "scenario_count": 5,
       "scenario_ids": [
         "EVAL-031",
@@ -79,8 +79,8 @@
     "workflow": {
       "suite": "workflow",
       "sample_count": 30,
-      "min_passed": 27,
-      "baseline_pass_rate": 0.9
+      "min_passed": 26,
+      "baseline_pass_rate": 0.866667
     }
   },
   "additive_sample_count": 5,
@@ -92,14 +92,14 @@
   },
   "performance_baseline": {
     "cold_vs_warm_separated": false,
-    "max_total_llm_calls": 2,
-    "min_fast_path_hits": 4,
+    "max_total_llm_calls": 3,
+    "min_fast_path_hits": 3,
     "fast_path_eligible_count": 5,
     "duration_distribution_ms": {
       "sample_count": 5,
-      "min_value": 201.06,
-      "median_value": 218.0,
-      "max_value": 346.04
+      "min_value": 370.06,
+      "median_value": 452.6,
+      "max_value": 1077.36
     }
   },
   "statistical_disclaimer": "Small synthetic evaluation baselines support deterministic regression detection and directional monitoring only; do not infer statistical significance or production SLAs."

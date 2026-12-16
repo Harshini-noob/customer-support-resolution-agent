@@ -32,6 +32,7 @@ from app.llm.exceptions import (
     LLMTimeoutError,
 )
 from app.llm.schemas import LLMGenerationConfig, LLMMessage, LLMMessageRole
+from app.observability import log_event
 from app.schemas.policy import PolicyRetrievalStatus
 from app.schemas.return_eligibility import (
     ReturnEligibilityReasonCode,
@@ -238,18 +239,24 @@ class PolicyAgent:
     def _infer_categories(
         request: PolicyAgentRequest, facts: list[str]
     ) -> list[PolicyCategory | None]:
+        req_text = request.customer_request or ""
+        damaged_mentioned = bool(_DAMAGED_CIRCUMSTANCES_RE.search(req_text))
         if request.requested_categories:
             seen: list[PolicyCategory | None] = []
             for cat in request.requested_categories:
                 if cat not in seen:
                     seen.append(cat)
+            if damaged_mentioned and PolicyCategory.DAMAGED_PRODUCT not in seen:
+                seen.append(PolicyCategory.DAMAGED_PRODUCT)
             return seen
 
-        combined_text = " ".join([request.customer_request, *facts]).lower()
+        combined_text = " ".join([req_text, *facts]).lower()
         inferred: list[PolicyCategory | None] = []
         for category, keywords in _CATEGORY_KEYWORDS:
             if any(kw in combined_text for kw in keywords):
                 inferred.append(category)
+        if damaged_mentioned and PolicyCategory.DAMAGED_PRODUCT not in inferred:
+            inferred.append(PolicyCategory.DAMAGED_PRODUCT)
 
         return inferred if inferred else [None]
 
@@ -269,6 +276,12 @@ class PolicyAgent:
             return {}, [], True, False
 
         categories = self._infer_categories(request, facts)
+        requested_set = set(request.requested_categories)
+        damaged_auto_added = (
+            bool(request.requested_categories)
+            and PolicyCategory.DAMAGED_PRODUCT in categories
+            and PolicyCategory.DAMAGED_PRODUCT not in requested_set
+        )
         max_evidence = (
             request.max_evidence_per_call or self._config.max_evidence_per_call
         )
@@ -369,6 +382,23 @@ class PolicyAgent:
                 )
             )
 
+        log_event(
+            logger,
+            logging.INFO,
+            "policy.retrieval.completed",
+            "Completed policy evidence retrieval.",
+            attributes={
+                "requested_categories": [c.value for c in request.requested_categories],
+                "effective_categories": [c.value if c is not None else None for c in categories],
+                "damaged_category_auto_added": damaged_auto_added,
+                "max_retrieval_calls": self._config.max_retrieval_calls,
+                "retrieval_calls": len(audits),
+                "limit_reached": limit_reached,
+                "retrieved_policy_ids": sorted(
+                    {item.policy_id for item in retrieved_by_chunk_id.values()}
+                ),
+            },
+        )
         return retrieved_by_chunk_id, audits, any_unavailable, limit_reached
 
     @staticmethod

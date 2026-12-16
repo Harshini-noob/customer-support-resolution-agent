@@ -545,6 +545,10 @@ async def test_14_to_16_fast_paths_no_duplicate_tools_and_factory_compat(
     assert tool_exec_count == 1  # Tool executed ONCE despite round-2 fallback
 
     # 16. Ollama-only default compatibility & factory FallbackLLMProvider wiring
+    # Isolate from ambient developer .env (e.g., LLM_PROVIDER=groq / LLM_FALLBACK_PROVIDER=ollama).
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "ollama")
+    monkeypatch.setattr(settings, "LLM_FALLBACK_PROVIDER", "none")
+    monkeypatch.setattr(settings, "LLM_MODEL", "qwen2.5:3b")
     default_p = create_llm_provider()
     assert isinstance(default_p, OllamaLLMProvider)
     assert default_p.model_name == "qwen2.5:3b"

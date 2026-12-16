@@ -87,7 +87,10 @@ def _make_mock_groq_provider(
 def test_groq_protocol_conformance_and_factory_selection(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Default configuration must still select Ollama / qwen2.5:3b and Nomic embeddings
+    # Explicitly configure Ollama / qwen2.5:3b and no fallback (isolated from ambient .env)
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "ollama")
+    monkeypatch.setattr(settings, "LLM_FALLBACK_PROVIDER", "none")
+    monkeypatch.setattr(settings, "LLM_MODEL", "qwen2.5:3b")
     default_provider = create_llm_provider()
     assert isinstance(default_provider, LLMProvider)
     assert isinstance(default_provider, OllamaLLMProvider)

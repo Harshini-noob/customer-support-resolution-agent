@@ -362,6 +362,60 @@ describe("Customer Workflow Detail and Progress Page", () => {
       state: "escalated",
     });
 
+    // 1b. Historical escalated workflow with prior investigation/policy progress and no proposal
+    const escalatedNoProposal = buildWorkflowStages({
+      ...baseDetail,
+      workflow_status: "escalated",
+      current_stage: "escalation",
+      investigation_summary: "Verified order.",
+      supporting_citations: [
+        {
+          policy_id: "POL-RET-001",
+          policy_title: "Return Policy",
+          section_title: "Exceptions",
+          version: "1.0.0",
+        },
+      ],
+      proposed_resolution: null,
+      escalation_reason: "Special circumstances require supervisor review.",
+    });
+    expect(escalatedNoProposal.find((s) => s.key === "investigation")?.state).toBe("done");
+    expect(escalatedNoProposal.find((s) => s.key === "policy")?.state).toBe("done");
+    expect(escalatedNoProposal.find((s) => s.key === "resolution")?.state).toBe("skipped");
+    expect(escalatedNoProposal.find((s) => s.key === "awaiting_approval")?.state).toBe("skipped");
+    expect(escalatedNoProposal.find((s) => s.key === "escalation")?.state).toBe("escalated");
+
+    // 1c. Escalated workflow with a generated ESCALATION recommendation proposal
+    const escalatedWithProposal = buildWorkflowStages({
+      ...baseDetail,
+      workflow_status: "escalated",
+      current_stage: "escalation",
+      investigation_summary: "Verified order.",
+      supporting_citations: [
+        {
+          policy_id: "POL-DMG-001",
+          policy_title: "Damaged Product Policy",
+          section_title: "1. Reporting Transit Damage",
+          version: "1.0.0",
+        },
+      ],
+      proposed_resolution: {
+        resolution_type: "escalation",
+        proposed_action: "Open a damaged_item ticket and escalate for supervisor review.",
+        explanation: "Transit damage requires supervisor review.",
+        estimated_refund_minor: null,
+        currency: null,
+        missing_information: [],
+        supporting_citations: [],
+      },
+      escalation_reason: "Damaged item requires supervisor review.",
+    });
+    expect(escalatedWithProposal.find((s) => s.key === "investigation")?.state).toBe("done");
+    expect(escalatedWithProposal.find((s) => s.key === "policy")?.state).toBe("done");
+    expect(escalatedWithProposal.find((s) => s.key === "resolution")?.state).toBe("done");
+    expect(escalatedWithProposal.find((s) => s.key === "awaiting_approval")?.state).toBe("skipped");
+    expect(escalatedWithProposal.find((s) => s.key === "escalation")?.state).toBe("escalated");
+
     // 2. Completed workflow (verified)
     const completedVerified = buildWorkflowStages({
       ...baseDetail,

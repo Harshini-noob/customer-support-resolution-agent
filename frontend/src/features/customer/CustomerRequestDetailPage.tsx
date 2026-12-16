@@ -133,14 +133,19 @@ export function buildWorkflowStages(workflow: CustomerWorkflowDetail): StageStep
   }
 
   if (status === "escalated") {
+    const hasPriorProgress =
+      completedMask[0] || completedMask[1] || completedMask[2];
     const steps: StageStep[] = PIPELINE_STAGES.map((item, idx) => {
       const isDone =
         stageIndex > 0 && stageIndex < PIPELINE_STAGES.length
           ? idx < stageIndex
           : completedMask[idx];
+      if (isDone) {
+        return { ...item, state: "done" };
+      }
       return {
         ...item,
-        state: isDone ? "done" : "upcoming",
+        state: hasPriorProgress ? "skipped" : "upcoming",
       };
     });
     steps.push({
@@ -211,6 +216,11 @@ function getResolutionExecutionBadge(workflow: CustomerWorkflowDetail): {
       label: `Verified (${workflow.verification_status})`,
       variant: workflow.verification_status === "succeeded" ? "success" : "info",
     };
+  }
+  if (workflow.workflow_status === "escalated") {
+    return workflow.proposed_resolution
+      ? { label: "Escalation Recommendation (Not Executed)", variant: "warning" }
+      : { label: "Escalated — No Proposal", variant: "warning" };
   }
   if (workflow.workflow_status === "awaiting_approval") {
     return { label: "Proposal — Pending Human Approval", variant: "warning" };
@@ -588,7 +598,9 @@ export function CustomerRequestDetailPage() {
               </div>
             ) : (
               <p className={styles.mutedText}>
-                No resolution proposal has been generated yet.
+                {workflow.workflow_status === "escalated"
+                  ? "This request was escalated directly for human specialist review without generating an automated resolution proposal."
+                  : "No resolution proposal has been generated yet."}
               </p>
             )}
           </Card>

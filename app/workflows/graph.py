@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
+
+from app.observability import log_event
 
 from app.agents.investigation_agent import InvestigationAgent
 from app.agents.policy_agent import PolicyAgent
@@ -12,7 +15,7 @@ from app.agents.policy_agent_schemas import (
     PolicyAgentStatus,
 )
 from app.agents.resolution_agent import ResolutionAgent
-from app.agents.resolution_agent_schemas import ResolutionStatus
+from app.agents.resolution_agent_schemas import ResolutionStatus, ResolutionType
 from app.agents.schemas import AgentErrorCode, AgentStatus
 from app.schemas.risk_approval import RiskAssessmentResult
 from app.services.audit_service import AuditService
@@ -136,9 +139,14 @@ def route_after_resolution(
 
     if enable_t8:
         res_status = raw_res.get("status")
-        has_proposal = raw_res.get("proposal") is not None
+        proposal = raw_res.get("proposal")
+        has_proposal = proposal is not None
+        proposal_type = (
+            proposal.get("resolution_type") if isinstance(proposal, dict) else None
+        )
         if (
-            res_status == ResolutionStatus.UNDETERMINED.value
+            proposal_type == ResolutionType.ESCALATION.value
+            or res_status == ResolutionStatus.UNDETERMINED.value
             or (
                 res_status == ResolutionStatus.REQUIRES_HUMAN_REVIEW.value
                 and not has_proposal
@@ -148,8 +156,23 @@ def route_after_resolution(
                 and not has_proposal
             )
         ):
-            return WorkflowRoute.ESCALATE.value
-        return WorkflowRoute.RISK_ASSESSMENT.value
+            decision = WorkflowRoute.ESCALATE.value
+        else:
+            decision = WorkflowRoute.RISK_ASSESSMENT.value
+        log_event(
+            logging.getLogger(__name__),
+            logging.INFO,
+            "workflow.route_after_resolution",
+            "Routed workflow after resolution node.",
+            attributes={
+                "resolution_status": res_status,
+                "proposal_generated": has_proposal,
+                "resolution_type": proposal_type,
+                "workflow_status": state.get("workflow_status"),
+                "route_decision": decision,
+            },
+        )
+        return decision
 
     return WorkflowRoute.END.value
 

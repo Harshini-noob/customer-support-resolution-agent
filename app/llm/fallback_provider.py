@@ -57,6 +57,10 @@ class FallbackLLMProvider:
         return self._primary.model_name
 
     @property
+    def timeout_seconds(self) -> float | None:
+        return getattr(self._primary, "timeout_seconds", None)
+
+    @property
     def primary_provider(self) -> LLMProvider:
         return self._primary
 

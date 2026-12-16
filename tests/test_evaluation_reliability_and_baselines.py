@@ -229,7 +229,7 @@ async def test_baseline_comparison_detects_safety_quality_fastpath_perf_and_inco
         update={
             "quality": report.quality.model_copy(update={"additive_passed": 4}),
             "performance_and_efficiency": report.performance_and_efficiency.model_copy(
-                update={"fast_path_hits": 3, "total_llm_calls": 4}
+                update={"fast_path_hits": 2, "total_llm_calls": 5}
             ),
         }
     )

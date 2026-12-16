@@ -667,6 +667,11 @@ class SupportWorkflowNodes:
                         if res_result.proposal is not None
                         else None
                     ),
+                    "proposal_generated": res_result.proposal is not None,
+                    "llm_invoked": bool(
+                        res_result.audit_metadata.get("llm_invoked")
+                        or res_result.audit_metadata.get("llm_provider")
+                    ),
                     "duration_ms": round((perf_counter() - t0) * 1000.0, 2),
                 },
             )

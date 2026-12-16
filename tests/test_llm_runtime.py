@@ -48,7 +48,16 @@ def _make_mock_provider(
     )
 
 
-def test_protocol_conformance_and_factory_configuration() -> None:
+def test_protocol_conformance_and_factory_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.config import settings
+
+    # Isolate from ambient developer .env (e.g., LLM_PROVIDER=groq / LLM_FALLBACK_PROVIDER=ollama).
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "ollama")
+    monkeypatch.setattr(settings, "LLM_FALLBACK_PROVIDER", "none")
+    monkeypatch.setattr(settings, "LLM_MODEL", "qwen2.5:3b")
+
     provider = create_llm_provider()
     assert isinstance(provider, LLMProvider)
     assert provider.provider_name == "ollama"

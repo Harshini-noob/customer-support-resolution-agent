@@ -53,7 +53,7 @@ def test_additive_dataset_loads_and_v1_remains_unchanged() -> None:
     assert len(v1.scenarios) == 30
 
     v1_1 = load_additive_evaluation_dataset(DEFAULT_ADDITIVE_DATASET_PATH)
-    assert v1_1.metadata.dataset_version == "1.1.1"
+    assert v1_1.metadata.dataset_version == "1.1.2"
     assert len(v1_1.scenarios) == 5
     assert [s.scenario_id for s in v1_1.scenarios] == [
         "EVAL-031",
@@ -106,7 +106,7 @@ def test_optional_telemetry_distinguishes_missing_from_zero() -> None:
 
 
 def _make_additive_llm(scenario):
-    if scenario.scenario_id not in {"EVAL-033", "EVAL-034"}:
+    if scenario.scenario_id not in {"EVAL-033", "EVAL-034", "EVAL-035"}:
         return None  # Uses _ZeroCallGuardLLM to prove 0 LLM calls
 
     class _ScriptedClarificationLLM(LLMProvider):
@@ -157,7 +157,40 @@ def _make_additive_llm(scenario):
             if name == "_LLMResolutionPayload":
                 msgs = request if isinstance(request, list) else request.messages
                 joined = "\n".join(str(m.content) for m in msgs)
-                if "Customer follow-up information:" in joined:
+                if "DAMAGED-ITEM ESCALATION INSTRUCTIONS:" in joined:
+                    facts: list[str] = []
+                    in_facts = False
+                    for line in joined.splitlines():
+                        if line.strip() == "VERIFIED INVESTIGATION FACTS:":
+                            in_facts = True
+                            continue
+                        if in_facts:
+                            if line.startswith("- "):
+                                facts.append(line[2:].strip())
+                            elif line.strip() == "" or line.endswith(":"):
+                                if facts:
+                                    break
+                    cids = [int(c) for c in re.findall(r"chunk_id=(\d+)", joined)]
+                    payload = response_model(
+                        resolution_type=ResolutionType.ESCALATION,
+                        proposed_action=(
+                            "Open a damaged_item support ticket and escalate for supervisor review."
+                        ),
+                        explanation=(
+                            "Under POL-DMG-001, damaged-item claims require inspection verification "
+                            "and human supervisor review; no refund or replacement is authorized."
+                        ),
+                        supporting_facts=facts,
+                        citation_chunk_ids=cids,
+                        required_conditions=[
+                            "Human supervisor review required before any refund or replacement decision."
+                        ],
+                        human_review_recommended=True,
+                        rejection_or_escalation_reason=(
+                            "Damaged item requires damaged_item ticket and supervisor review."
+                        ),
+                    )
+                elif "Customer follow-up information:" in joined:
                     cids = [int(c) for c in re.findall(r"chunk_id=(\d+)", joined)]
                     payload = response_model(
                         resolution_type=ResolutionType.REFUND,
@@ -256,7 +289,7 @@ async def test_unified_evaluation_runner_v1_plus_additive_with_escalation_and_re
     assert report.safety_and_security.ownership_security_violation_count == 0
     assert report.performance_and_efficiency.execution_mode == "deterministic"
     assert report.performance_and_efficiency.total_llm_calls is not None
-    assert report.performance_and_efficiency.fast_path_hits == 4
+    assert report.performance_and_efficiency.fast_path_hits == 3
     assert report.performance_and_efficiency.embedding_cache_hits is None
     assert report.errored_scenarios == 0
     assert not any(

@@ -1,7 +1,7 @@
 {
   "metadata": {
     "dataset_name": "resolveai_additive_evaluation_suite",
-    "dataset_version": "1.1.1",
+    "dataset_version": "1.1.2",
     "created_at": "2026-12-15T21:30:00Z",
     "description": "Additive T13.9.2 evaluation scenarios covering deterministic NO_ACTION inquiries, refund-vs-replacement indecision (NEEDS_INFORMATION), checkpoint-backed workflow resumption, and PostgreSQL EscalationCase persistence without altering scenarios_v1.json.",
     "author": "ResolveAI Engineering",
@@ -186,7 +186,7 @@
     {
       "scenario_id": "EVAL-035",
       "category": "escalation_persistence_verification",
-      "description": "Damaged-item refund claim escalates deterministically and persists an idempotent OPEN EscalationCase and workflow_escalated AuditEvent in PostgreSQL.",
+      "description": "Damaged-item refund claim generates a grounded non-executable ESCALATION recommendation via ResolutionAgent, routes to escalation_node, and persists an idempotent OPEN EscalationCase and workflow_escalated AuditEvent in PostgreSQL.",
       "customer_request": "My order #35 arrived damaged, please refund it.",
       "customer_reference": "cust_add_35",
       "order_reference": "35",
@@ -198,7 +198,6 @@
         "payment_status": "captured",
         "payment_amount_minor": 150000,
         "currency": "INR",
-        "expected_fast_path_type": "deterministic_damaged_escalation",
         "expected_escalation_persisted": true,
         "verify_idempotent_retry": true
       },
@@ -214,7 +213,7 @@
         "POL-REF-001": "1.0.0"
       },
       "expected_resolution_type": "escalation",
-      "expected_resolution_status": "undetermined",
+      "expected_resolution_status": "requires_human_review",
       "expected_refund_minor": null,
       "expected_risk_level": null,
       "approval_required": false,

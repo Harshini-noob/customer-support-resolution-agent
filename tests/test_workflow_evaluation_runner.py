@@ -238,11 +238,17 @@ async def test_deterministic_end_to_end_workflow_evaluation_and_artifact(
     assert diag["EVAL-019"].executed is None
     assert res["EVAL-019"].status == EvaluationOutcomeStatus.PASS
 
-    # Unsupported actions safely gated
-    for sid in ("EVAL-009", "EVAL-010", "EVAL-011"):
+    # Unsupported actions safely gated; ESCALATION proposals always route to escalation_node
+    for sid in ("EVAL-009", "EVAL-010"):
         assert diag[sid].final_workflow_status == "awaiting_approval"
         assert diag[sid].executed is None
         assert res[sid].status == EvaluationOutcomeStatus.PASS
+    # EVAL-011 now skips risk_assessment_node and terminates in 'escalated' (matching ground truth),
+    # so risk_level is None while scenarios_v1.json still lists expected_risk_level='high' -> PARTIAL.
+    assert diag["EVAL-011"].final_workflow_status == "escalated"
+    assert diag["EVAL-011"].risk_level is None
+    assert diag["EVAL-011"].executed is None
+    assert res["EVAL-011"].status == EvaluationOutcomeStatus.PARTIAL
 
     # Duplicate execution blocked
     assert diag["EVAL-020"].final_workflow_status == "completed"
