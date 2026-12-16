@@ -3,6 +3,7 @@ from app.core.exceptions import (
     DatabaseOperationError,
     OwnershipError,
     ResourceNotFoundError,
+    ResumeAuditPersistenceError,
     ServiceError,
     ValidationError,
 )
@@ -12,6 +13,7 @@ __all__ = [
     "DatabaseOperationError",
     "OwnershipError",
     "ResourceNotFoundError",
+    "ResumeAuditPersistenceError",
     "ServiceError",
     "ValidationError",
 ]

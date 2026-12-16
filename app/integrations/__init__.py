@@ -16,6 +16,8 @@ from app.integrations.exceptions import (
     ProviderUnavailableError,
 )
 from app.integrations.execution_authorization import (
+    EXECUTABLE_RESOLUTION_TYPES,
+    WORKFLOW_EXECUTABLE_RESOLUTION_TYPES,
     ExecutionAuthorization,
     issue_execution_authorization,
 )
@@ -40,6 +42,7 @@ from app.integrations.schemas import (
 from app.integrations.shipping import MockShippingProvider, MockShippingScenario
 
 __all__ = [
+    "EXECUTABLE_RESOLUTION_TYPES",
     "ExecutionAuthorization",
     "ExecutionOutcome",
     "IdempotencyConflictError",
@@ -69,6 +72,7 @@ __all__ = [
     "ShipmentTrackingResult",
     "ShippingIntegrationGateway",
     "ShippingProvider",
+    "WORKFLOW_EXECUTABLE_RESOLUTION_TYPES",
     "compute_request_fingerprint",
     "create_integration_authorization",
     "issue_execution_authorization",

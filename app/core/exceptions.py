@@ -55,6 +55,29 @@ class DatabaseOperationError(ServiceError):
     error_code = "database_error"
 
 
+class ResumeAuditPersistenceError(ServiceError):
+    """Raised when graph resume succeeded but durable resume audit persistence failed."""
+
+    error_code = "workflow_resume_audit_failed"
+
+    def __init__(
+        self,
+        workflow_id: str,
+        *,
+        resume_source: str,
+        resulting_status: str,
+        resulting_stage: str,
+    ) -> None:
+        self.workflow_id = workflow_id
+        self.resume_source = resume_source
+        self.resulting_status = resulting_status
+        self.resulting_stage = resulting_stage
+        super().__init__(
+            "Workflow execution resumed and checkpoint updated, but persisting the durable "
+            "workflow_resumed audit event failed. Do not rerun the workflow; reconcile audit history."
+        )
+
+
 class AuthenticationError(ServiceError):
     """Raised when authentication fails (invalid credentials, token, or inactive account)."""
 

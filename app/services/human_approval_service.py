@@ -12,11 +12,12 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.models.approval_request import ApprovalRequest
-from app.db.models.enums import ApprovalStatus
+from app.db.models.enums import ApprovalStatus, ResolutionType
 
 if TYPE_CHECKING:
     from app.agents.resolution_agent_schemas import ResolutionProposal
 from app.integrations.execution_authorization import (
+    EXECUTABLE_RESOLUTION_TYPES,
     ExecutionAuthorization,
     issue_execution_authorization,
 )
@@ -392,6 +393,20 @@ class HumanApprovalService(BaseService):
             record.status = ApprovalStatus.EXPIRED
             self.session.flush()
             raise BusinessRuleViolationError(f"Approval '{approval_id}' has expired.")
+
+        if (
+            not isinstance(proposal.resolution_type, ResolutionType)
+            or proposal.resolution_type not in EXECUTABLE_RESOLUTION_TYPES
+            or record.resolution_type != proposal.resolution_type.value
+        ):
+            action_label = (
+                proposal.resolution_type.value
+                if isinstance(proposal.resolution_type, ResolutionType)
+                else repr(proposal.resolution_type)
+            )
+            raise BusinessRuleViolationError(
+                f"Resolution type '{action_label}' is not eligible for execution authorization."
+            )
 
         record.consumed_at = current
         self.session.flush()

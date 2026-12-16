@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from functools import lru_cache
 
 from fastapi import Depends
-from sqlalchemy.orm import Session
+from sqlalchemy.engine import Connection
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.agents.investigation_agent import InvestigationAgent
 from app.agents.policy_agent import PolicyAgent
@@ -49,6 +50,18 @@ def get_default_payment_gateway() -> PaymentIntegrationGateway:
 def get_default_shipping_gateway() -> ShippingIntegrationGateway:
     """Return the shared simulated shipping gateway (mock-only; no real shipments)."""
     return ShippingIntegrationGateway(MockShippingProvider())
+
+
+def _build_failure_audit_session_factory(session: Session) -> Callable[[], Session]:
+    """Build an independent sessionmaker so failure audits never commit the request session."""
+    bind = session.get_bind()
+    target_engine = bind.engine if isinstance(bind, Connection) else bind
+    return sessionmaker(
+        bind=target_engine,
+        autoflush=False,
+        autocommit=False,
+        expire_on_commit=False,
+    )
 
 
 async def get_support_workflow_service(
@@ -130,4 +143,5 @@ async def get_support_workflow_service(
             reconciliation_service=reconciliation_service,
             escalation_service=escalation_service,
             workflow_ref_repo=workflow_ref_repo,
+            failure_audit_session_factory=_build_failure_audit_session_factory(session),
         )

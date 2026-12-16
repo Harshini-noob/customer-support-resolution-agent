@@ -1,3 +1,6 @@
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from time import perf_counter
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -7,6 +10,11 @@ from app.api.routes.customer import router as customer_router
 from app.api.routes.health import router as health_router
 from app.api.routes.reviewer import router as reviewer_router
 from app.core.config import settings
+from app.core.deployment import (
+    CHECKPOINT_BACKEND_TYPE,
+    SUPPORTED_DEPLOYMENT_TOPOLOGY,
+    validate_runtime_deployment,
+)
 from app.observability import (
     configure_logging,
     configure_tracing,
@@ -19,11 +27,29 @@ from app.observability import (
 
 configure_logging(settings.LOG_LEVEL)
 configure_tracing()
+_logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Enforce v1.0 deployment guardrails on startup without altering worker count."""
+    validate_runtime_deployment(settings)
+    _logger.info(
+        "ResolveAI runtime initialized (env=%s, topology=%s, checkpoint_backend=%s, workers=1). "
+        "Note: multi-instance deployments cannot be reliably detected from inside a single process; "
+        "PostgreSQL-backed checkpoint persistence is required before horizontal or multi-worker scaling.",
+        settings.APP_ENV,
+        SUPPORTED_DEPLOYMENT_TOPOLOGY,
+        CHECKPOINT_BACKEND_TYPE,
+    )
+    yield
+
 
 app = FastAPI(
     title=settings.APP_NAME,
     description="AI-powered customer support resolution system.",
     debug=settings.DEBUG,
+    lifespan=lifespan,
 )
 
 

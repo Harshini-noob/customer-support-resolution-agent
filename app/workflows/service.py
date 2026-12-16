@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,10 +21,14 @@ from app.agents.resolution_agent_schemas import ResolutionAgentResult
 from app.agents.schemas import InvestigationAgentResult
 from app.core.config import settings
 from app.db.models.enums import ApprovalStatus
-from sqlalchemy.orm import Session
+from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.repositories.workflow_reference_repository import WorkflowReferenceRepository
-from app.integrations.execution_authorization import ExecutionAuthorization
+from app.integrations.execution_authorization import (
+    WORKFLOW_EXECUTABLE_RESOLUTION_TYPES,
+    ExecutionAuthorization,
+)
 from app.observability import (
     correlation_scope,
     get_current_traceparent,
@@ -44,12 +48,17 @@ from app.schemas.risk_approval import (
 from app.services.refund_calculation_service import RefundCalculationService
 from app.services.refund_reconciliation_service import RefundReconciliationService
 from app.services.return_eligibility_service import ReturnEligibilityService
-from app.services.audit_service import AuditService
+from app.services.audit_service import (
+    AuditService,
+    WORKFLOW_RESUMED_EVENT,
+)
 from app.services.escalation_service import EscalationService
 from app.services.exceptions import (
     BusinessRuleViolationError,
     OwnershipError,
     ResourceNotFoundError,
+    ResumeAuditPersistenceError,
+    ServiceError,
     ValidationError,
 )
 from app.services.human_approval_service import (
@@ -76,7 +85,13 @@ from app.workflows.state import (
 async def open_sqlite_checkpointer(
     db_path: str | Path | None = None,
 ) -> AsyncIterator[AsyncSqliteSaver]:
-    """Open an AsyncSqliteSaver backed by a local SQLite database file."""
+    """Open an AsyncSqliteSaver backed by a local SQLite database file.
+
+    Deployment constraint (v1.0): single-instance, single-worker only. Each request
+    opens and closes a local SQLite connection without cross-process coordination.
+    Multi-worker Uvicorn/Gunicorn and multi-pod deployments require migrating workflow
+    checkpoint persistence to PostgreSQL.
+    """
     raw_path = str(db_path or settings.WORKFLOW_CHECKPOINT_DB_PATH)
     if raw_path != ":memory:":
         Path(raw_path).parent.mkdir(parents=True, exist_ok=True)
@@ -130,6 +145,7 @@ class SupportWorkflowService:
         reconciliation_service: RefundReconciliationService | None = None,
         escalation_service: EscalationService | None = None,
         workflow_ref_repo: WorkflowReferenceRepository | None = None,
+        failure_audit_session_factory: Callable[[], Session] | None = None,
     ) -> None:
         self._config = config or WorkflowConfig(
             max_investigation_retries=settings.WORKFLOW_MAX_INVESTIGATION_RETRIES,
@@ -137,6 +153,20 @@ class SupportWorkflowService:
             max_graph_steps=settings.WORKFLOW_MAX_GRAPH_STEPS,
         )
         self._approval_service = approval_service
+        self._audit_service = audit_service
+        if failure_audit_session_factory is None and audit_service is not None:
+            audit_sess = getattr(audit_service, "session", None)
+            if isinstance(audit_sess, Session):
+                bind = audit_sess.get_bind()
+                target_engine = bind.engine if isinstance(bind, Connection) else bind
+                if isinstance(target_engine, Engine):
+                    failure_audit_session_factory = sessionmaker(
+                        bind=target_engine,
+                        autoflush=False,
+                        autocommit=False,
+                        expire_on_commit=False,
+                    )
+        self._failure_audit_session_factory = failure_audit_session_factory
         self._checkpointer = checkpointer
         if workflow_ref_repo is None:
             for svc in (
@@ -186,6 +216,140 @@ class SupportWorkflowService:
             recursion_limit=self._config.max_graph_steps,
             configurable=configurable,
         )
+
+    @staticmethod
+    def _build_resume_key(
+        snapshot: Any,
+        *,
+        resume_source: str,
+        approval_id: str | None = None,
+    ) -> str:
+        if resume_source == "approval_granted" and approval_id:
+            return f"approval_granted:{approval_id}"
+        cfg = getattr(snapshot, "config", None) or {}
+        configurable = cfg.get("configurable") or {}
+        checkpoint_id = configurable.get("checkpoint_id")
+        if isinstance(checkpoint_id, str) and checkpoint_id.strip():
+            return f"{resume_source}:{checkpoint_id.strip()}"
+        values = getattr(snapshot, "values", None) or {}
+        updated_at = str(values.get("updated_at") or "")
+        seq_len = len(values.get("node_sequence") or [])
+        return f"{resume_source}:{updated_at}:{seq_len}"
+
+    def _record_resume_succeeded(
+        self,
+        *,
+        workflow_id: str,
+        customer_id: int,
+        resume_source: str,
+        resume_key: str,
+        actor_type: str,
+        actor_id: str | None,
+        result: WorkflowExecutionResult,
+        proposal_fingerprint: str | None = None,
+        span: Any = None,
+    ) -> None:
+        wf_logger = logging.getLogger(__name__)
+        if self._audit_service is None:
+            log_event(
+                wf_logger,
+                logging.WARNING,
+                "workflow.resume_audit_unavailable",
+                "AuditService is not configured; workflow_resumed event was not persisted.",
+                attributes={"resume_source": resume_source},
+            )
+            return
+        try:
+            with self._audit_service.transaction():
+                self._audit_service.record_workflow_resumed(
+                    workflow_id=workflow_id,
+                    customer_id=customer_id,
+                    resume_source=resume_source,
+                    resume_key=resume_key,
+                    actor_type=actor_type,
+                    actor_id=actor_id,
+                    resulting_status=result.workflow_status.value,
+                    resulting_stage=result.current_stage.value,
+                    proposal_fingerprint=proposal_fingerprint,
+                )
+        except Exception as audit_exc:
+            log_event(
+                wf_logger,
+                logging.ERROR,
+                "workflow.resume_audit_persistence_failed",
+                "Graph resume succeeded, but persisting workflow_resumed audit event failed.",
+                attributes={
+                    "graph_execution_succeeded": True,
+                    "audit_persisted": False,
+                    "resume_source": resume_source,
+                    "workflow_status": result.workflow_status.value,
+                    "current_stage": result.current_stage.value,
+                    "error_type": audit_exc.__class__.__name__,
+                },
+            )
+            if span is not None:
+                mark_span_error(
+                    span,
+                    code="workflow_resume_audit_failed",
+                    message="Graph resume succeeded but workflow_resumed audit persistence failed.",
+                    error_type=audit_exc.__class__.__name__,
+                )
+            raise ResumeAuditPersistenceError(
+                workflow_id,
+                resume_source=resume_source,
+                resulting_status=result.workflow_status.value,
+                resulting_stage=result.current_stage.value,
+            ) from audit_exc
+
+    def _record_resume_failed(
+        self,
+        *,
+        workflow_id: str,
+        customer_id: int,
+        resume_source: str,
+        resume_key: str,
+        actor_type: str,
+        actor_id: str | None,
+        exc: Exception,
+    ) -> None:
+        wf_logger = logging.getLogger(__name__)
+        if self._failure_audit_session_factory is None:
+            log_event(
+                wf_logger,
+                logging.WARNING,
+                "workflow.resume_audit_unavailable",
+                "Independent failure-audit session factory is not configured; "
+                "workflow_resume_failed event was not persisted.",
+                attributes={"resume_source": resume_source},
+            )
+            return
+        try:
+            err_code = exc.error_code if isinstance(exc, ServiceError) else None
+            with self._failure_audit_session_factory() as independent_session:
+                independent_audit = AuditService(independent_session)
+                with independent_audit.transaction():
+                    independent_audit.record_workflow_resume_failed(
+                        workflow_id=workflow_id,
+                        customer_id=customer_id,
+                        resume_source=resume_source,
+                        resume_key=resume_key,
+                        actor_type=actor_type,
+                        actor_id=actor_id,
+                        error_type=exc.__class__.__name__,
+                        error_code=err_code,
+                    )
+        except Exception as audit_exc:
+            log_event(
+                wf_logger,
+                logging.ERROR,
+                "workflow.resume_failed_audit_error",
+                "Failed to persist workflow_resume_failed audit event; preserving original exception.",
+                attributes={
+                    "resume_source": resume_source,
+                    "original_error_type": exc.__class__.__name__,
+                    "audit_error_type": audit_exc.__class__.__name__,
+                },
+            )
 
     def _resolve_reference(
         self,
@@ -452,11 +616,18 @@ class SupportWorkflowService:
         if snapshot.values.get("customer_id") != verified_ctx.customer_id:
             raise OwnershipError("WorkflowThread", cleaned_id)
 
+        has_resumed = (
+            self._audit_service.has_event_type(
+                cleaned_id, verified_ctx.customer_id, WORKFLOW_RESUMED_EVENT
+            )
+            if self._audit_service is not None
+            else False
+        )
         return self._to_execution_result(
             snapshot.values,
             thread_id=cleaned_id,
             workflow_reference=self._resolve_reference(cleaned_id),
-            resumed=False,
+            resumed=has_resumed,
             has_pending_next=bool(snapshot.next),
         )
 
@@ -491,6 +662,13 @@ class SupportWorkflowService:
             if self._workflow_ref_repo is not None
             else {}
         )
+        resumed_ids = (
+            self._audit_service.get_workflow_ids_with_event_type(
+                paginated_ids, verified_ctx.customer_id, WORKFLOW_RESUMED_EVENT
+            )
+            if self._audit_service is not None
+            else set()
+        )
         results: list[WorkflowExecutionResult] = []
         for tid in paginated_ids:
             snapshot = await self._graph.aget_state({"configurable": {"thread_id": tid}})
@@ -500,7 +678,7 @@ class SupportWorkflowService:
                         snapshot.values,
                         thread_id=tid,
                         workflow_reference=ref_map.get(tid),
-                        resumed=False,
+                        resumed=(tid in resumed_ids),
                         has_pending_next=bool(snapshot.next),
                     )
                 )
@@ -576,6 +754,10 @@ class SupportWorkflowService:
         if snapshot.values.get("origin_traceparent") is not None:
             resumed_state["origin_traceparent"] = snapshot.values["origin_traceparent"]
 
+        resume_key = self._build_resume_key(
+            snapshot, resume_source="customer_information_provided"
+        )
+        actor_id = f"customer:{verified_ctx.customer_id}"
         run_cfg = self._runnable_config(cleaned_id, verified_ctx)
         wf_logger = logging.getLogger(__name__)
         with correlation_scope(
@@ -597,7 +779,19 @@ class SupportWorkflowService:
                     "Resuming NEEDS_INFORMATION workflow with customer response.",
                     attributes={"resumed": True},
                 )
-                await self._graph.ainvoke(resumed_state, config=run_cfg)
+                try:
+                    await self._graph.ainvoke(resumed_state, config=run_cfg)
+                except Exception as exc:
+                    self._record_resume_failed(
+                        workflow_id=cleaned_id,
+                        customer_id=verified_ctx.customer_id,
+                        resume_source="customer_information_provided",
+                        resume_key=resume_key,
+                        actor_type="customer",
+                        actor_id=actor_id,
+                        exc=exc,
+                    )
+                    raise
                 updated = await self._graph.aget_state(
                     {"configurable": {"thread_id": cleaned_id}}
                 )
@@ -607,6 +801,16 @@ class SupportWorkflowService:
                     workflow_reference=self._resolve_reference(cleaned_id),
                     resumed=True,
                     has_pending_next=bool(updated.next),
+                )
+                self._record_resume_succeeded(
+                    workflow_id=cleaned_id,
+                    customer_id=verified_ctx.customer_id,
+                    resume_source="customer_information_provided",
+                    resume_key=resume_key,
+                    actor_type="customer",
+                    actor_id=actor_id,
+                    result=result,
+                    span=span,
                 )
                 span.set_attribute("workflow.status", result.workflow_status.value)
                 span.set_attribute("workflow.stage", result.current_stage.value)
@@ -639,18 +843,44 @@ class SupportWorkflowService:
                 f"({snapshot.values.get('workflow_status')}) and cannot be resumed."
             )
 
+        resume_key = self._build_resume_key(
+            snapshot, resume_source="checkpoint_interrupt"
+        )
+        actor_id = f"customer:{verified_ctx.customer_id}"
         run_cfg = self._runnable_config(cleaned_id, verified_ctx)
-        await self._graph.ainvoke(None, config=run_cfg)
+        try:
+            await self._graph.ainvoke(None, config=run_cfg)
+        except Exception as exc:
+            self._record_resume_failed(
+                workflow_id=cleaned_id,
+                customer_id=verified_ctx.customer_id,
+                resume_source="checkpoint_interrupt",
+                resume_key=resume_key,
+                actor_type="customer",
+                actor_id=actor_id,
+                exc=exc,
+            )
+            raise
         updated = await self._graph.aget_state(
             {"configurable": {"thread_id": cleaned_id}}
         )
-        return self._to_execution_result(
+        result = self._to_execution_result(
             updated.values,
             thread_id=cleaned_id,
             workflow_reference=self._resolve_reference(cleaned_id),
             resumed=True,
             has_pending_next=bool(updated.next),
         )
+        self._record_resume_succeeded(
+            workflow_id=cleaned_id,
+            customer_id=verified_ctx.customer_id,
+            resume_source="checkpoint_interrupt",
+            resume_key=resume_key,
+            actor_type="customer",
+            actor_id=actor_id,
+            result=result,
+        )
+        return result
 
     async def approve_workflow_and_resume(
         self,
@@ -722,21 +952,47 @@ class SupportWorkflowService:
                             expected_fingerprint=expected_fp,
                             comments=comments,
                         )
-                    with start_span(
-                        "execution.authorize",
-                        attributes={
-                            "approval.id": approval_id,
-                            "execution.action_type": res_result.proposal.resolution_type.value,
-                        },
+                    auth: ExecutionAuthorization | None = None
+                    if (
+                        res_result.proposal.resolution_type
+                        in WORKFLOW_EXECUTABLE_RESOLUTION_TYPES
                     ):
-                        auth = self._approval_service.authorize_from_approved_record(
-                            approval_id,
-                            customer_id=verified_ctx.customer_id,
-                            workflow_id=thread_id,
-                            proposal=res_result.proposal,
-                            risk_assessment=risk,
+                        with start_span(
+                            "execution.authorize",
+                            attributes={
+                                "approval.id": approval_id,
+                                "execution.action_type": res_result.proposal.resolution_type.value,
+                            },
+                        ):
+                            auth = self._approval_service.authorize_from_approved_record(
+                                approval_id,
+                                customer_id=verified_ctx.customer_id,
+                                workflow_id=thread_id,
+                                proposal=res_result.proposal,
+                                risk_assessment=risk,
+                            )
+                    else:
+                        log_event(
+                            wf_logger,
+                            logging.INFO,
+                            "execution.authorization_skipped",
+                            "Skipped ExecutionAuthorization for unsupported automated resolution type.",
+                            attributes={
+                                "approval_id": approval_id,
+                                "action_type": res_result.proposal.resolution_type.value,
+                            },
                         )
 
+                resume_key = self._build_resume_key(
+                    snapshot,
+                    resume_source="approval_granted",
+                    approval_id=approval_id,
+                )
+                reviewer_actor_id = (
+                    reviewer.reviewer_id
+                    if reviewer is not None and reviewer.is_authenticated
+                    else None
+                )
                 run_cfg = self._runnable_config(
                     thread_id, verified_ctx, execution_authorization=auth
                 )
@@ -748,7 +1004,19 @@ class SupportWorkflowService:
                     attributes={"resumed": True},
                 )
                 res_t0 = perf_counter()
-                await self._graph.ainvoke(None, config=run_cfg)
+                try:
+                    await self._graph.ainvoke(None, config=run_cfg)
+                except Exception as exc:
+                    self._record_resume_failed(
+                        workflow_id=thread_id,
+                        customer_id=verified_ctx.customer_id,
+                        resume_source="approval_granted",
+                        resume_key=resume_key,
+                        actor_type="reviewer",
+                        actor_id=reviewer_actor_id,
+                        exc=exc,
+                    )
+                    raise
                 updated = await self._graph.aget_state(
                     {"configurable": {"thread_id": thread_id}}
                 )
@@ -758,6 +1026,17 @@ class SupportWorkflowService:
                     workflow_reference=self._resolve_reference(thread_id),
                     resumed=True,
                     has_pending_next=bool(updated.next),
+                )
+                self._record_resume_succeeded(
+                    workflow_id=thread_id,
+                    customer_id=verified_ctx.customer_id,
+                    resume_source="approval_granted",
+                    resume_key=resume_key,
+                    actor_type="reviewer",
+                    actor_id=reviewer_actor_id,
+                    result=result,
+                    proposal_fingerprint=expected_fp,
+                    span=resume_span,
                 )
                 get_metrics().record_workflow_outcome(
                     thread_id=thread_id,

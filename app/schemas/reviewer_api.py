@@ -177,6 +177,7 @@ def to_reviewer_workflow_detail(
     result: WorkflowExecutionResult,
     *,
     customer_name: str | None = None,
+    approval_status_override: ApprovalStatus | None = None,
 ) -> ReviewerWorkflowDetailResponse:
     investigation_summary: str | None = None
     verified_facts: list[str] = []
@@ -263,7 +264,11 @@ def to_reviewer_workflow_detail(
         proposed_resolution=proposed,
         risk_assessment=risk_summary,
         approval_id=result.approval_id,
-        approval_status=result.approval_status,
+        approval_status=(
+            approval_status_override
+            if approval_status_override is not None
+            else result.approval_status
+        ),
         execution_status=exec_summary,
         verification_status=verification_status,
         escalation_reason=result.escalation_reason,

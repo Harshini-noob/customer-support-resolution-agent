@@ -60,6 +60,34 @@ class ReviewerWorkspaceService(BaseService):
         )
         return list(self.session.scalars(stmt).all())
 
+    def get_latest_approval_for_workflow(
+        self,
+        *,
+        reviewer: TrustedReviewerContext | None,
+        workflow_id: str,
+        customer_id: int,
+        approval_id: str | None = None,
+    ) -> ApprovalRequest | None:
+        """Return the authoritative PostgreSQL ApprovalRequest for a workflow without mutating state."""
+        _require_reviewer(reviewer)
+        if approval_id:
+            return self.session.scalar(
+                select(ApprovalRequest).where(
+                    ApprovalRequest.approval_id == approval_id,
+                    ApprovalRequest.workflow_id == workflow_id,
+                    ApprovalRequest.customer_id == customer_id,
+                )
+            )
+        return self.session.scalar(
+            select(ApprovalRequest)
+            .where(
+                ApprovalRequest.workflow_id == workflow_id,
+                ApprovalRequest.customer_id == customer_id,
+            )
+            .order_by(ApprovalRequest.id.desc())
+            .limit(1)
+        )
+
     def get_customer_summary(
         self,
         customer_id: int,

@@ -28,11 +28,13 @@ import styles from "./ReviewerPages.module.css";
 const PAGE_SIZE = 10;
 
 const ESCALATION_CATEGORIES = [
+  "unsupported_execution_action",
   "conflicting_evidence",
   "undetermined_policy",
   "no_relevant_evidence",
   "policy_unavailable",
   "resolution_escalated",
+  "undetermined_resolution",
   "resolution_failed",
   "investigation_incomplete",
   "special_circumstances",

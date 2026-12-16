@@ -171,7 +171,15 @@ class WorkflowExecutionResult(BaseModel):
     workflow_reference: str | None = None
     customer_id: int
     customer_request: str | None = None
-    resumed: bool
+    resumed: bool = Field(
+        description=(
+            "True iff at least one durable workflow_resumed AuditEvent has been persisted "
+            "after a successful graph resume invocation (approval, customer clarification, "
+            "or interrupted checkpoint resume), regardless of later terminal/escalated state. "
+            "False when never successfully resumed, when a resume failed, or for historical "
+            "workflows without explicit workflow_resumed audit evidence."
+        )
+    )
     current_stage: WorkflowStage
     workflow_status: WorkflowStatus
     investigation_attempts: int

@@ -134,6 +134,12 @@ async def get_reviewer_workflow(
         customer = workspace_service.get_customer_summary(
             result.customer_id, reviewer=reviewer
         )
+        approval_record = workspace_service.get_latest_approval_for_workflow(
+            reviewer=reviewer,
+            workflow_id=resolved_tid,
+            customer_id=result.customer_id,
+            approval_id=result.approval_id,
+        )
     except ResourceNotFoundError as exc:
         orphan = session.scalar(
             select(ApprovalRequest).where(
@@ -163,6 +169,9 @@ async def get_reviewer_workflow(
     return to_reviewer_workflow_detail(
         result,
         customer_name=customer.name if customer is not None else None,
+        approval_status_override=(
+            approval_record.status if approval_record is not None else None
+        ),
     )
 
 

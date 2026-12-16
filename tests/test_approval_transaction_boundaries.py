@@ -37,6 +37,7 @@ from app.db.models import (
     OrderStatus,
     Payment,
     PaymentStatus,
+    WorkflowReference,
 )
 from app.db.models.enums import ResolutionType
 from app.db.session import SessionLocal, engine
@@ -88,6 +89,7 @@ def _cleanup_test_rows(
         if thread_id:
             cleanup.execute(delete(AuditEvent).where(AuditEvent.workflow_id == thread_id))
             cleanup.execute(delete(ApprovalRequest).where(ApprovalRequest.workflow_id == thread_id))
+            cleanup.execute(delete(WorkflowReference).where(WorkflowReference.thread_id == thread_id))
         cleanup.execute(delete(Payment).where(Payment.order_id == order_id))
         cleanup.execute(delete(OrderItem).where(OrderItem.order_id == order_id))
         cleanup.execute(delete(Order).where(Order.id == order_id))

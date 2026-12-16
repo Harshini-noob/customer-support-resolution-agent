@@ -11,6 +11,18 @@ from app.core.exceptions import BusinessRuleViolationError
 
 _EXECUTION_AUTH_TOKEN: Final[object] = object()
 
+EXECUTABLE_RESOLUTION_TYPES: Final[frozenset[ResolutionType]] = frozenset(
+    {
+        ResolutionType.REFUND,
+        ResolutionType.REPLACEMENT,
+    }
+)
+WORKFLOW_EXECUTABLE_RESOLUTION_TYPES: Final[frozenset[ResolutionType]] = frozenset(
+    {
+        ResolutionType.REFUND,
+    }
+)
+
 
 @dataclass(slots=True)
 class ExecutionAuthorization:
@@ -50,6 +62,11 @@ class ExecutionAuthorization:
                 return False
             if current >= self.expires_at:
                 return False
+            if (
+                not isinstance(self.action_type, ResolutionType)
+                or self.action_type not in EXECUTABLE_RESOLUTION_TYPES
+            ):
+                return False
             if self.risk_assessment.human_approval_required and not self.approval_id:
                 return False
             return True
@@ -66,6 +83,13 @@ class ExecutionAuthorization:
                 )
             if current >= self.expires_at:
                 raise BusinessRuleViolationError("ExecutionAuthorization has expired.")
+            if (
+                not isinstance(self.action_type, ResolutionType)
+                or self.action_type not in EXECUTABLE_RESOLUTION_TYPES
+            ):
+                raise BusinessRuleViolationError(
+                    "Resolution type is not eligible for ExecutionAuthorization."
+                )
             if self.risk_assessment.human_approval_required and not self.approval_id:
                 raise BusinessRuleViolationError(
                     "Human approval_id is required for this risk level."
@@ -92,6 +116,16 @@ def issue_execution_authorization(
         raise BusinessRuleViolationError("workflow_id must not be empty.")
     if not proposal_fingerprint.strip():
         raise BusinessRuleViolationError("proposal_fingerprint must not be empty.")
+    if (
+        not isinstance(action_type, ResolutionType)
+        or action_type not in EXECUTABLE_RESOLUTION_TYPES
+    ):
+        action_label = (
+            action_type.value if isinstance(action_type, ResolutionType) else repr(action_type)
+        )
+        raise BusinessRuleViolationError(
+            f"Resolution type '{action_label}' is not eligible for ExecutionAuthorization."
+        )
     if risk_assessment.human_approval_required and not (approval_id and approval_id.strip()):
         raise BusinessRuleViolationError(
             "Cannot issue ExecutionAuthorization without approval_id when human approval is required."

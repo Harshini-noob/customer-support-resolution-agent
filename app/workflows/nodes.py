@@ -23,6 +23,7 @@ from app.agents.resolution_agent import ResolutionAgent
 from app.agents.resolution_agent_schemas import (
     ResolutionAgentRequest,
     ResolutionAgentResult,
+    ResolutionErrorCode,
     ResolutionStatus,
     ResolutionType,
 )
@@ -34,6 +35,7 @@ from app.agents.schemas import (
 )
 from app.db.models.enums import ApprovalStatus, PolicyCategory
 from app.integrations.execution_authorization import (
+    WORKFLOW_EXECUTABLE_RESOLUTION_TYPES,
     ExecutionAuthorization,
     issue_execution_authorization,
 )
@@ -691,14 +693,10 @@ class SupportWorkflowNodes:
             next_stage = WorkflowStage.ESCALATION.value
             next_status = WorkflowStatus.ESCALATED.value
             escalation_reason = (
-                safe_result.proposal.rejection_or_escalation_reason
-                if safe_result.proposal
-                and safe_result.proposal.rejection_or_escalation_reason
-                else (
-                    safe_result.error.message
-                    if safe_result.error
-                    else "Human review required for resolution."
+                self._safe_resolution_escalation_reason(
+                    safe_result.model_dump(mode="json")
                 )
+                or self._DEFAULT_RESOLUTION_ESCALATION_REASON
             )
         else:
             # VALIDATED, PROPOSED, NEEDS_INFORMATION, REJECTED are valid completed outcomes
@@ -724,6 +722,22 @@ class SupportWorkflowNodes:
         }
 
     _DEFAULT_ESCALATION_REASON = "Workflow escalated for human review."
+    _DEFAULT_RESOLUTION_ESCALATION_REASON = "Resolution requires human specialist review."
+    _GENERIC_ESCALATION_REASONS: frozenset[str] = frozenset(
+        {
+            _DEFAULT_ESCALATION_REASON,
+            _DEFAULT_RESOLUTION_ESCALATION_REASON,
+            "Human review required for resolution.",
+            "No proposal available for approval.",
+        }
+    )
+    _TECHNICAL_RESOLUTION_ERROR_CODES: frozenset[str] = frozenset(
+        {
+            ResolutionErrorCode.PROVIDER_UNAVAILABLE.value,
+            ResolutionErrorCode.MALFORMED_STRUCTURED_OUTPUT.value,
+            ResolutionErrorCode.INTERNAL_SERVICE_ERROR.value,
+        }
+    )
 
     @staticmethod
     def _clean_text(value: Any) -> str | None:
@@ -734,11 +748,68 @@ class SupportWorkflowNodes:
         return None
 
     @classmethod
+    def _safe_resolution_escalation_reason(cls, raw_res: dict[str, Any]) -> str | None:
+        """Derive a safe escalation reason from resolution_result without leaking technical errors."""
+        proposal = raw_res.get("proposal")
+        if isinstance(proposal, dict):
+            prop_reason = cls._clean_text(proposal.get("rejection_or_escalation_reason"))
+            if prop_reason:
+                return prop_reason
+
+        raw_err = raw_res.get("error")
+        if isinstance(raw_err, dict):
+            err_code = str(raw_err.get("code") or "").strip().lower()
+            if err_code in cls._TECHNICAL_RESOLUTION_ERROR_CODES:
+                return (
+                    "Resolution evaluation could not be completed due to a technical issue "
+                    "and has been escalated for human review."
+                )
+            err_msg = cls._clean_text(raw_err.get("message"))
+            if err_msg:
+                return err_msg
+
+        res_status = raw_res.get("status")
+        proposal_type = proposal.get("resolution_type") if isinstance(proposal, dict) else None
+        if res_status == ResolutionStatus.FAILED.value:
+            return (
+                "Resolution evaluation could not be completed and has been escalated "
+                "for human review."
+            )
+        if res_status == ResolutionStatus.UNDETERMINED.value:
+            return "Resolution outcome could not be determined and requires human review."
+        if (
+            res_status == ResolutionStatus.REQUIRES_HUMAN_REVIEW.value
+            or proposal_type == ResolutionType.ESCALATION.value
+        ):
+            return cls._DEFAULT_RESOLUTION_ESCALATION_REASON
+        return None
+
+    @staticmethod
+    def _extract_unsupported_execution_action(state: SupportWorkflowState) -> str | None:
+        """Return action type label if execution escalated due to unsupported action."""
+        for err in reversed(state.get("errors") or []):
+            if isinstance(err, dict) and err.get("code") == "unsupported_execution_action":
+                raw_res = state.get("resolution_result")
+                if isinstance(raw_res, dict) and isinstance(raw_res.get("proposal"), dict):
+                    res_type = raw_res["proposal"].get("resolution_type")
+                    if isinstance(res_type, str) and res_type.strip():
+                        return res_type.strip()
+                return "unknown"
+        return None
+
+    @classmethod
     def _select_escalation_reason(cls, state: SupportWorkflowState) -> str:
         """Select a safe, specific customer-facing escalation reason without leaking internal errors."""
         existing = cls._clean_text(state.get("escalation_reason"))
-        if existing and existing != cls._DEFAULT_ESCALATION_REASON:
+        if existing and existing not in cls._GENERIC_ESCALATION_REASONS:
             return existing
+
+        unsupported_action = cls._extract_unsupported_execution_action(state)
+        if unsupported_action is not None:
+            return (
+                f"Resolution type '{unsupported_action}' is not supported for automated "
+                "execution and requires specialist review."
+            )
 
         raw_pol = state.get("policy_result")
         if isinstance(raw_pol, dict):
@@ -755,6 +826,12 @@ class SupportWorkflowNodes:
                 PolicyAgentStatus.RETRIEVAL_UNAVAILABLE.value,
             ):
                 return "Policy evaluation could not be completed and has been escalated for human review."
+
+        raw_res = state.get("resolution_result")
+        if isinstance(raw_res, dict):
+            res_reason = cls._safe_resolution_escalation_reason(raw_res)
+            if res_reason is not None:
+                return res_reason
 
         raw_inv = state.get("investigation_result")
         if isinstance(raw_inv, dict):
@@ -774,11 +851,20 @@ class SupportWorkflowNodes:
             if inv_status == AgentStatus.ESCALATED.value or raw_inv.get("needs_escalation"):
                 return "Investigation requires human specialist escalation."
 
+        if existing:
+            return existing
         return cls._DEFAULT_ESCALATION_REASON
 
-    @staticmethod
-    def _derive_escalation_category(state: SupportWorkflowState) -> str:
+    @classmethod
+    def _derive_escalation_category(
+        cls,
+        state: SupportWorkflowState,
+        *,
+        resolved_reason: str | None = None,
+    ) -> str:
         """Derive a structured escalation category from workflow state."""
+        if cls._extract_unsupported_execution_action(state) is not None:
+            return "unsupported_execution_action"
         raw_pol = state.get("policy_result")
         if isinstance(raw_pol, dict):
             pol_status = raw_pol.get("status")
@@ -805,7 +891,9 @@ class SupportWorkflowNodes:
                 res_status == ResolutionStatus.REQUIRES_HUMAN_REVIEW.value
                 or proposal_type == ResolutionType.ESCALATION.value
             ):
-                reason_text = str(state.get("escalation_reason") or "").lower()
+                reason_text = str(
+                    resolved_reason or state.get("escalation_reason") or ""
+                ).lower()
                 if "special circumstance" in reason_text:
                     return "special_circumstances"
                 return "resolution_escalated"
@@ -877,7 +965,7 @@ class SupportWorkflowNodes:
                 }
 
             source_stage = str(state.get("current_stage") or WorkflowStage.ESCALATION.value)
-            category = self._derive_escalation_category(state)
+            category = self._derive_escalation_category(state, resolved_reason=reason)
             policy_refs = self._extract_policy_references(state)
             try:
                 escalation, _created = self._escalation_service.record_escalation(
@@ -1154,6 +1242,41 @@ class SupportWorkflowNodes:
                 "updated_at": _now_iso(),
             }
 
+        if res_result.proposal.resolution_type not in WORKFLOW_EXECUTABLE_RESOLUTION_TYPES:
+            action_type = res_result.proposal.resolution_type.value
+            errors.append(
+                WorkflowErrorRecord(
+                    stage=WorkflowStage.EXECUTION,
+                    code="unsupported_execution_action",
+                    message=f"Automated graph execution does not support {action_type}.",
+                ).model_dump(mode="json")
+            )
+            with start_span(
+                "execution_node",
+                attributes={"execution.action_type": action_type},
+            ) as exec_span:
+                mark_span_error(
+                    exec_span,
+                    code="unsupported_execution_action",
+                    message="Unsupported automated execution action.",
+                )
+            return {
+                "approval_status": (
+                    ApprovalStatus.APPROVED.value
+                    if state.get("approval_id")
+                    else state.get("approval_status")
+                ),
+                "escalation_reason": (
+                    f"Resolution type '{action_type}' is not supported for automated "
+                    "execution and requires specialist review."
+                ),
+                "current_stage": WorkflowStage.ESCALATION.value,
+                "workflow_status": WorkflowStatus.ESCALATED.value,
+                "node_sequence": seq,
+                "errors": errors,
+                "updated_at": _now_iso(),
+            }
+
         configurable = config.get("configurable") or {}
         auth: ExecutionAuthorization | None = configurable.get("execution_authorization")
 
@@ -1259,6 +1382,15 @@ class SupportWorkflowNodes:
                         message="Unsupported automated execution action.",
                     )
                     return {
+                        "approval_status": (
+                            ApprovalStatus.APPROVED.value
+                            if state.get("approval_id")
+                            else state.get("approval_status")
+                        ),
+                        "escalation_reason": (
+                            f"Resolution type '{res_result.proposal.resolution_type.value}' "
+                            "is not supported for automated execution and requires specialist review."
+                        ),
                         "current_stage": WorkflowStage.ESCALATION.value,
                         "workflow_status": WorkflowStatus.ESCALATED.value,
                         "node_sequence": seq,
