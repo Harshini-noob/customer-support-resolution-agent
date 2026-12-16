@@ -21,6 +21,8 @@ from app.agents.resolution_agent_schemas import ResolutionAgentResult
 from app.agents.schemas import InvestigationAgentResult
 from app.core.config import settings
 from app.db.models.enums import ApprovalStatus
+from sqlalchemy.orm import Session
+
 from app.repositories.workflow_reference_repository import WorkflowReferenceRepository
 from app.integrations.execution_authorization import ExecutionAuthorization
 from app.observability import (
@@ -136,6 +138,18 @@ class SupportWorkflowService:
         )
         self._approval_service = approval_service
         self._checkpointer = checkpointer
+        if workflow_ref_repo is None:
+            for svc in (
+                approval_service,
+                escalation_service,
+                audit_service,
+                refund_service,
+                eligibility_service,
+            ):
+                sess = getattr(svc, "session", None)
+                if isinstance(sess, Session):
+                    workflow_ref_repo = WorkflowReferenceRepository(sess)
+                    break
         self._workflow_ref_repo = workflow_ref_repo
         self._graph = build_support_workflow_graph(
             investigation_agent=investigation_agent,

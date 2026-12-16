@@ -130,6 +130,7 @@ describe("Reviewer Dashboard and Approval Queue", () => {
     const sampleRecords = [
       makeQueueItem({
         thread_id: "thr_hi_1",
+        workflow_reference: "WF-000201",
         approval_id: "apr_hi_1",
         risk_level: "high",
         approval_status: "pending",
@@ -181,7 +182,7 @@ describe("Reviewer Dashboard and Approval Queue", () => {
     expect(screen.getByTestId("rev-stat-high")).toHaveTextContent("2");
     expect(screen.getByTestId("rev-stat-medium")).toHaveTextContent("1");
     expect(screen.getByTestId("rev-stat-other")).toHaveTextContent("2");
-    expect(screen.getByText(/thr_hi_1/)).toBeInTheDocument();
+    expect(screen.getByText(/WF-000201/)).toBeInTheDocument();
   });
 
   it("supports status/risk filters, pagination, and error/empty states on /reviewer/queue", async () => {

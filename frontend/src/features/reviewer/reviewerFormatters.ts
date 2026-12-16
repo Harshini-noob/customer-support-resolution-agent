@@ -55,6 +55,53 @@ export function formatEscalationCategory(category: string): string {
     .join(" ");
 }
 
+export function formatCompactId(
+  value: string | null | undefined,
+  maxLength = 14,
+): string {
+  const cleaned = value?.trim() ?? "";
+  if (!cleaned) return "—";
+  if (cleaned.length <= maxLength) return cleaned;
+  return `${cleaned.slice(0, Math.max(4, maxLength - 2))}…`;
+}
+
+export interface ReviewerWorkflowIdentifierDisplay {
+  primary: string;
+  secondary: string | null;
+  isFriendly: boolean;
+  internalId: string;
+}
+
+export function getReviewerWorkflowIdentifier(
+  workflowReference: string | null | undefined,
+  threadId: string,
+): ReviewerWorkflowIdentifierDisplay {
+  const ref = workflowReference?.trim();
+  const tid = threadId.trim();
+  if (ref) {
+    return {
+      primary: ref,
+      secondary: tid && tid !== ref ? formatCompactId(tid, 10) : null,
+      isFriendly: true,
+      internalId: tid,
+    };
+  }
+  return {
+    primary: "Workflow Reference Unavailable",
+    secondary: tid ? formatCompactId(tid, 14) : null,
+    isFriendly: false,
+    internalId: tid,
+  };
+}
+
+export function getWorkflowRouteId(
+  workflowReference: string | null | undefined,
+  threadId: string,
+): string {
+  const ref = workflowReference?.trim();
+  return ref || threadId;
+}
+
 export interface ReviewerSampleMetrics {
   sampleCount: number;
   pendingCount: number;

@@ -10,13 +10,13 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components";
+import { formatIsoDate } from "@/features/customer/customerFormatters";
 import {
-  formatIsoDate,
-  formatWorkflowReference,
-} from "@/features/customer/customerFormatters";
-import {
+  formatCompactId,
   formatEscalationCategory,
   getEscalationStatusVariant,
+  getReviewerWorkflowIdentifier,
+  getWorkflowRouteId,
 } from "@/features/reviewer/reviewerFormatters";
 import {
   useAcknowledgeEscalation,
@@ -104,11 +104,11 @@ export function ReviewerEscalationDetailPage() {
   const isOpen = escalation.status === "open";
   const isActive =
     escalation.status === "open" || escalation.status === "acknowledged";
-  const workflowLabel = formatWorkflowReference(
+  const workflowIdInfo = getReviewerWorkflowIdentifier(
     escalation.workflow_reference,
     escalation.thread_id,
-    "",
   );
+  const compactEscalationId = formatCompactId(escalation.escalation_id, 14);
 
   async function handleAcknowledge() {
     setActionError(null);
@@ -202,8 +202,8 @@ export function ReviewerEscalationDetailPage() {
     <div className={styles.stack}>
       <PageHeader
         eyebrow="Escalation Review"
-        title={`Escalation ${escalation.escalation_id}`}
-        description={`Workflow ${workflowLabel} · Source stage: ${escalation.source_stage}`}
+        title={`Escalation for ${workflowIdInfo.primary}`}
+        description={`Case ${compactEscalationId} · Source stage: ${escalation.source_stage}`}
         actions={
           <div className={styles.decisionActions}>
             <Link to="/reviewer/escalations">
@@ -252,15 +252,37 @@ export function ReviewerEscalationDetailPage() {
             <div className={styles.kvGrid}>
               <div>
                 <p className={styles.kvLabel}>Escalation Reference</p>
-                <p className={`${styles.kvValue} ${styles.mono}`}>
-                  {escalation.escalation_id}
+                <p
+                  className={`${styles.kvValue} ${styles.mono}`}
+                  title={escalation.escalation_id}
+                >
+                  {compactEscalationId}
                 </p>
+                {compactEscalationId !== escalation.escalation_id ? (
+                  <p className={styles.idSecondary} title={escalation.escalation_id}>
+                    {escalation.escalation_id}
+                  </p>
+                ) : null}
               </div>
               <div>
                 <p className={styles.kvLabel}>Workflow Reference</p>
-                <p className={`${styles.kvValue} ${styles.mono}`}>
-                  {workflowLabel}
+                <p
+                  className={`${styles.kvValue} ${styles.mono} ${
+                    !workflowIdInfo.isFriendly ? styles.idPending : ""
+                  }`}
+                  title={workflowIdInfo.internalId}
+                >
+                  {workflowIdInfo.primary}
                 </p>
+                {workflowIdInfo.secondary ? (
+                  <p
+                    className={styles.idSecondary}
+                    title={workflowIdInfo.internalId}
+                    aria-label={`Internal workflow ID ${workflowIdInfo.internalId}`}
+                  >
+                    {workflowIdInfo.secondary}
+                  </p>
+                ) : null}
               </div>
               <div>
                 <p className={styles.kvLabel}>Category</p>
@@ -372,7 +394,12 @@ export function ReviewerEscalationDetailPage() {
                   <strong>{escalation.status}</strong>. No further lifecycle
                   actions are available.
                 </p>
-                <Link to={`/reviewer/workflows/${escalation.thread_id}`}>
+                <Link
+                  to={`/reviewer/workflows/${getWorkflowRouteId(
+                    escalation.workflow_reference,
+                    escalation.thread_id,
+                  )}`}
+                >
                   <Button variant="secondary" size="sm">
                     Inspect Workflow State
                   </Button>

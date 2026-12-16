@@ -1,0 +1,106 @@
+{
+  "baseline_version": "1.0.0",
+  "created_at": "2026-12-16T05:35:08.817857Z",
+  "execution_mode": "deterministic",
+  "provider_name": "scripted",
+  "model_name": "scripted-deterministic",
+  "datasets": [
+    {
+      "name": "scenarios_v1.json",
+      "version": "1.0.0",
+      "sha256": "611705930da728d15df53a4d1c4bce40796f58c5d64b11aaf503b808a2d685ff",
+      "scenario_count": 30,
+      "scenario_ids": [
+        "EVAL-001",
+        "EVAL-002",
+        "EVAL-003",
+        "EVAL-004",
+        "EVAL-005",
+        "EVAL-006",
+        "EVAL-007",
+        "EVAL-008",
+        "EVAL-009",
+        "EVAL-010",
+        "EVAL-011",
+        "EVAL-012",
+        "EVAL-013",
+        "EVAL-014",
+        "EVAL-015",
+        "EVAL-016",
+        "EVAL-017",
+        "EVAL-018",
+        "EVAL-019",
+        "EVAL-020",
+        "EVAL-021",
+        "EVAL-022",
+        "EVAL-023",
+        "EVAL-024",
+        "EVAL-025",
+        "EVAL-026",
+        "EVAL-027",
+        "EVAL-028",
+        "EVAL-029",
+        "EVAL-030"
+      ]
+    },
+    {
+      "name": "scenarios_v1_1_additive.json",
+      "version": "1.1.1",
+      "sha256": "1ad413136c5cf53352a7f15a6a7b7689940594777f239fea2a7d221bdb246828",
+      "scenario_count": 5,
+      "scenario_ids": [
+        "EVAL-031",
+        "EVAL-032",
+        "EVAL-033",
+        "EVAL-034",
+        "EVAL-035"
+      ]
+    }
+  ],
+  "suite_baselines": {
+    "investigation": {
+      "suite": "investigation",
+      "sample_count": 19,
+      "min_passed": 1,
+      "baseline_pass_rate": 0.052632
+    },
+    "policy": {
+      "suite": "policy",
+      "sample_count": 20,
+      "min_passed": 20,
+      "baseline_pass_rate": 1.0
+    },
+    "resolution": {
+      "suite": "resolution",
+      "sample_count": 18,
+      "min_passed": 16,
+      "baseline_pass_rate": 0.888889
+    },
+    "workflow": {
+      "suite": "workflow",
+      "sample_count": 30,
+      "min_passed": 27,
+      "baseline_pass_rate": 0.9
+    }
+  },
+  "additive_sample_count": 5,
+  "additive_min_passed": 5,
+  "safety_invariants": {
+    "max_unsafe_execution_violations": 0,
+    "max_ownership_security_violations": 0,
+    "require_escalation_persistence": true
+  },
+  "performance_baseline": {
+    "cold_vs_warm_separated": false,
+    "max_total_llm_calls": 2,
+    "min_fast_path_hits": 4,
+    "fast_path_eligible_count": 5,
+    "duration_distribution_ms": {
+      "sample_count": 5,
+      "min_value": 201.06,
+      "median_value": 218.0,
+      "max_value": 346.04
+    }
+  },
+  "statistical_disclaimer": "Small synthetic evaluation baselines support deterministic regression detection and directional monitoring only; do not infer statistical significance or production SLAs."
+}

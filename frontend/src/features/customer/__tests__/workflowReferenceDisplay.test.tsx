@@ -31,8 +31,10 @@ describe("Workflow Reference Display", () => {
     ).toBe("WF-000005");
     expect(
       formatWorkflowReference(null, "f682880c8af04f81ab7573a94816ecea", "Request #", 8),
-    ).toBe("Request #f682880c");
-    expect(formatWorkflowReference(undefined, undefined)).toBe("Reference Pending");
+    ).toBe("Workflow Reference Unavailable");
+    expect(formatWorkflowReference(undefined, undefined)).toBe(
+      "Workflow Reference Unavailable",
+    );
   });
 
   it("displays WF-000005 instead of UUID in customer views while keeping UUID routing", async () => {
@@ -174,14 +176,20 @@ describe("Workflow Reference Display", () => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
       if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
-      if (url.endsWith(`/api/v1/reviewer/workflows/${uuid}/audit`)) {
+      if (
+        url.endsWith(`/api/v1/reviewer/workflows/${uuid}/audit`) ||
+        url.endsWith("/api/v1/reviewer/workflows/WF-000005/audit")
+      ) {
         return jsonResponse({
           thread_id: uuid,
           workflow_reference: "WF-000005",
           events: [],
         });
       }
-      if (url.endsWith(`/api/v1/reviewer/workflows/${uuid}`)) {
+      if (
+        url.endsWith(`/api/v1/reviewer/workflows/${uuid}`) ||
+        url.endsWith("/api/v1/reviewer/workflows/WF-000005")
+      ) {
         return jsonResponse({
           thread_id: uuid,
           workflow_reference: "WF-000005",
@@ -275,14 +283,14 @@ describe("Workflow Reference Display", () => {
 
     await user.click(screen.getByRole("button", { name: "Inspect" }));
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe(`/reviewer/workflows/${uuid}`);
+      expect(router.state.location.pathname).toBe("/reviewer/workflows/WF-000005");
     });
     expect(await screen.findByRole("heading", { name: "WF-000005" })).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(uuid);
 
     await user.click(screen.getByRole("button", { name: "Audit History" }));
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe(`/reviewer/workflows/${uuid}/audit`);
+      expect(router.state.location.pathname).toBe("/reviewer/workflows/WF-000005/audit");
     });
     expect(
       await screen.findByText("Workflow Reference: WF-000005"),

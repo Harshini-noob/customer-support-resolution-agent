@@ -13,13 +13,12 @@ import {
   PageHeader,
   type DataTableColumn,
 } from "@/components";
+import { formatIsoDate } from "@/features/customer/customerFormatters";
 import {
-  formatIsoDate,
-  formatWorkflowReference,
-} from "@/features/customer/customerFormatters";
-import {
+  formatCompactId,
   formatEscalationCategory,
   getEscalationStatusVariant,
+  getReviewerWorkflowIdentifier,
 } from "@/features/reviewer/reviewerFormatters";
 import { useReviewerEscalations } from "@/features/reviewer/useReviewerQueries";
 import { ApiClientError } from "@/lib/apiClient";
@@ -87,31 +86,69 @@ export function ReviewerEscalationsPage() {
 
   const columns: DataTableColumn<ReviewerEscalationItem>[] = [
     {
+      key: "workflow",
+      header: "Workflow",
+      width: "10rem",
+      render: (item) => {
+        const idInfo = getReviewerWorkflowIdentifier(
+          item.workflow_reference,
+          item.thread_id,
+        );
+        return (
+          <div className={styles.idStack} title={idInfo.internalId}>
+            <span
+              className={[
+                styles.idPrimary,
+                !idInfo.isFriendly ? styles.idPending : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            >
+              {idInfo.primary}
+            </span>
+            {idInfo.secondary ? (
+              <span className={styles.idSecondary} aria-label={`Internal workflow ID ${idInfo.internalId}`}>
+                {idInfo.secondary}
+              </span>
+            ) : null}
+          </div>
+        );
+      },
+    },
+    {
       key: "escalation",
       header: "Escalation",
       mono: true,
-      render: (item) => item.escalation_id,
-    },
-    {
-      key: "workflow",
-      header: "Workflow",
-      mono: true,
-      render: (item) =>
-        formatWorkflowReference(item.workflow_reference, item.thread_id, ""),
+      width: "9.5rem",
+      render: (item) => (
+        <span
+          className={styles.compactIdCell}
+          title={item.escalation_id}
+          aria-label={item.escalation_id}
+        >
+          {formatCompactId(item.escalation_id, 14)}
+        </span>
+      ),
     },
     {
       key: "category",
       header: "Category",
+      width: "10.5rem",
       render: (item) => formatEscalationCategory(item.escalation_category),
     },
     {
       key: "reason",
       header: "Reason",
-      render: (item) => summarizeReason(item.escalation_reason),
+      render: (item) => (
+        <span className={styles.reasonCell} title={item.escalation_reason}>
+          {summarizeReason(item.escalation_reason)}
+        </span>
+      ),
     },
     {
       key: "status",
       header: "Status",
+      width: "8rem",
       render: (item) => (
         <Badge variant={getEscalationStatusVariant(item.status)}>
           {item.status}
@@ -121,12 +158,21 @@ export function ReviewerEscalationsPage() {
     {
       key: "reviewer",
       header: "Assigned Reviewer",
-      render: (item) => item.assigned_reviewer_id ?? "Unassigned",
+      width: "9.5rem",
+      render: (item) => (
+        <span
+          className={styles.compactIdCell}
+          title={item.assigned_reviewer_id ?? undefined}
+        >
+          {item.assigned_reviewer_id ?? "Unassigned"}
+        </span>
+      ),
     },
     {
       key: "created",
       header: "Created",
       tabular: true,
+      width: "10rem",
       render: (item) => formatIsoDate(item.created_at),
     },
   ];

@@ -19,6 +19,7 @@ import {
 import {
   getApprovalStatusVariant,
   getRiskLevelVariant,
+  getWorkflowRouteId,
 } from "@/features/reviewer/reviewerFormatters";
 import {
   useApproveReviewerWorkflow,
@@ -84,12 +85,23 @@ export function ReviewerWorkflowDetailPage() {
   if (detailQuery.error) {
     const apiErr =
       detailQuery.error instanceof ApiClientError ? detailQuery.error : null;
+    const conflictWfRef =
+      apiErr?.workflowReference ??
+      (threadId?.toUpperCase().startsWith("WF-") ? threadId.toUpperCase() : null);
+    const isCheckpointMissing = apiErr?.status === 409;
     const title =
       apiErr?.status === 403
         ? "Access denied"
-        : apiErr?.status === 404
-          ? "Workflow not found"
-          : "Unable to load workflow";
+        : isCheckpointMissing
+          ? conflictWfRef
+            ? `Workflow ${conflictWfRef} — Checkpoint Unavailable`
+            : "Workflow — Checkpoint Unavailable"
+          : apiErr?.status === 404
+            ? "Workflow not found"
+            : "Unable to load workflow";
+    const message = isCheckpointMissing
+      ? "This workflow's approval record exists, but its execution checkpoint is missing. It cannot be inspected, approved, or executed."
+      : (apiErr?.message ?? "An unexpected error occurred.");
     return (
       <Card
         title="Workflow Review"
@@ -103,10 +115,13 @@ export function ReviewerWorkflowDetailPage() {
       >
         <ErrorState
           title={title}
-          message={apiErr?.message ?? "An unexpected error occurred."}
+          message={message}
           correlationId={apiErr?.correlationId}
           onRetry={
-            apiErr && (apiErr.status === 403 || apiErr.status === 404)
+            apiErr &&
+            (apiErr.status === 403 ||
+              apiErr.status === 404 ||
+              apiErr.status === 409)
               ? undefined
               : () => void detailQuery.refetch()
           }
@@ -217,7 +232,12 @@ export function ReviewerWorkflowDetailPage() {
                 Approval: {workflow.approval_status}
               </Badge>
             ) : null}
-            <Link to={`/reviewer/workflows/${workflow.thread_id}/audit`}>
+            <Link
+              to={`/reviewer/workflows/${getWorkflowRouteId(
+                workflow.workflow_reference,
+                workflow.thread_id,
+              )}/audit`}
+            >
               <Button variant="secondary" size="sm">
                 Audit History
               </Button>

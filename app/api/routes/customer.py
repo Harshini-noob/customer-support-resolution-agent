@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies.workflows import get_support_workflow_service
 from app.auth.dependencies import get_trusted_customer_context
 from app.db.session import get_db
+from app.repositories.workflow_reference_repository import WorkflowReferenceRepository
 from app.schemas.customer_api import (
     CustomerOrderItemResponse,
     CustomerOrdersListResponse,
@@ -163,10 +164,12 @@ async def get_customer_workflow(
     thread_id: str,
     context: TrustedCustomerContext = Depends(get_trusted_customer_context),
     workflow_service: SupportWorkflowService = Depends(get_support_workflow_service),
+    session: Session = Depends(get_db),
 ) -> CustomerWorkflowDetailResponse:
     """Retrieve a customer-owned workflow's customer-safe state."""
+    resolved_tid = WorkflowReferenceRepository(session).resolve_thread_id(thread_id)
     try:
-        result = await workflow_service.get_workflow_state(thread_id, context=context)
+        result = await workflow_service.get_workflow_state(resolved_tid, context=context)
     except ServiceError as exc:
         raise _http_error_from_service(exc) from exc
     return to_customer_workflow_detail(result)
@@ -181,14 +184,17 @@ async def respond_to_customer_workflow(
     payload: CustomerWorkflowRespondRequest,
     context: TrustedCustomerContext = Depends(get_trusted_customer_context),
     workflow_service: SupportWorkflowService = Depends(get_support_workflow_service),
+    session: Session = Depends(get_db),
 ) -> CustomerWorkflowDetailResponse:
     """Submit customer clarification when a workflow is in NEEDS_INFORMATION status."""
+    resolved_tid = WorkflowReferenceRepository(session).resolve_thread_id(thread_id)
     try:
         result = await workflow_service.respond_to_information_request(
-            thread_id,
+            resolved_tid,
             response_text=payload.response_text,
             context=context,
         )
+        session.commit()
     except ServiceError as exc:
         raise _http_error_from_service(exc) from exc
     return to_customer_workflow_detail(result)

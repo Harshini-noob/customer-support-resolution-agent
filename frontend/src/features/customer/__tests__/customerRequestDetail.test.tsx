@@ -90,6 +90,7 @@ describe("Customer Workflow Detail and Progress Page", () => {
     };
     const detailPayload: CustomerWorkflowDetail = {
       thread_id: "thr_awaiting_1",
+      workflow_reference: "WF-000101",
       customer_request: "I would like to return my headphones.",
       current_stage: "awaiting_approval",
       workflow_status: "awaiting_approval",
@@ -150,7 +151,7 @@ describe("Customer Workflow Detail and Progress Page", () => {
     await router.navigate("/customer/requests/thr_awaiting_1");
 
     expect(
-      await screen.findByText("Support Request #thr_awaiting_1"),
+      await screen.findByRole("heading", { name: "WF-000101" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Under Review")).toBeInTheDocument();
     expect(

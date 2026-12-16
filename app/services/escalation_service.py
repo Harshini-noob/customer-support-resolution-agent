@@ -337,11 +337,11 @@ class EscalationService(BaseService):
             else None
         )
         if resolved_ref is None:
-            ref_row = WorkflowReferenceRepository(self.session).get_by_thread_id(
-                cleaned_wf_id
-            )
-            if ref_row is not None:
-                resolved_ref = ref_row.reference_number
+            resolved_ref = WorkflowReferenceRepository(
+                self.session
+            ).get_or_create_reference(
+                cleaned_wf_id, customer_id=customer_id
+            ).reference_number
 
         case = EscalationCase(
             escalation_id=f"esc_{uuid.uuid4().hex}",

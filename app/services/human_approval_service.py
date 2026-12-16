@@ -21,6 +21,7 @@ from app.integrations.execution_authorization import (
     issue_execution_authorization,
 )
 from app.observability import get_metrics
+from app.repositories.workflow_reference_repository import WorkflowReferenceRepository
 from app.schemas.risk_approval import (
     ApprovalRequestRecord,
     RiskAssessmentResult,
@@ -133,6 +134,10 @@ class HumanApprovalService(BaseService):
         )
         self.session.add(record)
         self.session.flush()
+        if isinstance(self.session, Session):
+            WorkflowReferenceRepository(self.session).get_or_create_reference(
+                record.workflow_id, customer_id=record.customer_id
+            )
         get_metrics().record_approval_transition(status=ApprovalStatus.PENDING.value)
 
         self._audit.record_event(
@@ -153,9 +158,15 @@ class HumanApprovalService(BaseService):
         return ApprovalRequestRecord.model_validate(record)
 
     def _get_scoped_record(
-        self, approval_id: str, customer_id: int
+        self,
+        approval_id: str,
+        customer_id: int,
+        *,
+        for_update: bool = False,
     ) -> ApprovalRequest:
         stmt = select(ApprovalRequest).where(ApprovalRequest.approval_id == approval_id)
+        if for_update:
+            stmt = stmt.with_for_update()
         record = self.session.scalar(stmt)
         if record is None:
             raise ResourceNotFoundError("ApprovalRequest", approval_id)
@@ -211,7 +222,7 @@ class HumanApprovalService(BaseService):
         """Approve a PENDING request as an authenticated reviewer."""
         verified_reviewer = _require_reviewer(reviewer)
         current = _to_utc(now or datetime.now(UTC))
-        record = self._get_scoped_record(approval_id, customer_id)
+        record = self._get_scoped_record(approval_id, customer_id, for_update=True)
 
         if record.workflow_id != workflow_id:
             raise OwnershipError("ApprovalRequest", approval_id)
@@ -283,7 +294,7 @@ class HumanApprovalService(BaseService):
         """Reject a PENDING approval request as an authenticated reviewer."""
         verified_reviewer = _require_reviewer(reviewer)
         current = _to_utc(now or datetime.now(UTC))
-        record = self._get_scoped_record(approval_id, customer_id)
+        record = self._get_scoped_record(approval_id, customer_id, for_update=True)
 
         if record.workflow_id != workflow_id:
             raise OwnershipError("ApprovalRequest", approval_id)
@@ -356,7 +367,7 @@ class HumanApprovalService(BaseService):
     ) -> ExecutionAuthorization:
         """Consume an APPROVED record once and issue an ExecutionAuthorization."""
         current = _to_utc(now or datetime.now(UTC))
-        record = self._get_scoped_record(approval_id, customer_id)
+        record = self._get_scoped_record(approval_id, customer_id, for_update=True)
 
         if record.workflow_id != workflow_id:
             raise OwnershipError("ApprovalRequest", approval_id)

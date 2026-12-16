@@ -128,6 +128,7 @@ describe("Customer Dashboard and Requests List", () => {
       workflows: [
         {
           thread_id: "thr_1111aaaa",
+          workflow_reference: "WF-000101",
           current_stage: "completed",
           workflow_status: "completed",
           needs_information: false,
@@ -136,6 +137,7 @@ describe("Customer Dashboard and Requests List", () => {
         },
         {
           thread_id: "thr_2222bbbb",
+          workflow_reference: "WF-000102",
           current_stage: "completed",
           workflow_status: "needs_information",
           needs_information: true,
@@ -144,6 +146,7 @@ describe("Customer Dashboard and Requests List", () => {
         },
         {
           thread_id: "thr_3333cccc",
+          workflow_reference: "WF-000103",
           current_stage: "awaiting_approval",
           workflow_status: "awaiting_approval",
           needs_information: false,
@@ -183,7 +186,7 @@ describe("Customer Dashboard and Requests List", () => {
     expect(screen.getByTestId("stat-awaiting-response")).toHaveTextContent("1");
     expect(screen.getByTestId("stat-resolved")).toHaveTextContent("1");
 
-    expect(screen.getByText("Request #thr_1111")).toBeInTheDocument();
+    expect(screen.getByText("WF-000101")).toBeInTheDocument();
     expect(screen.getByText("Order #501")).toBeInTheDocument();
     expect(screen.getByText("delivered")).toBeInTheDocument();
   });
@@ -259,6 +262,7 @@ describe("Customer Dashboard and Requests List", () => {
 
     const page1Items = Array.from({ length: 10 }, (_, idx) => ({
       thread_id: `thr_page1_${idx}`,
+      workflow_reference: `WF-00020${idx}`,
       current_stage: "completed",
       workflow_status: "completed" as const,
       needs_information: false,
@@ -268,6 +272,7 @@ describe("Customer Dashboard and Requests List", () => {
     const page2Items = [
       {
         thread_id: "thr_page2_0",
+        workflow_reference: "WF-000210",
         current_stage: "completed",
         workflow_status: "needs_information" as const,
         needs_information: true,
@@ -316,9 +321,10 @@ describe("Customer Dashboard and Requests List", () => {
     expect(await screen.findByText("Welcome back, Rohan Verma")).toBeInTheDocument();
     await router.navigate("/customer/requests");
 
-    expect(await screen.findByText("Request #thr_page1_0")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Next" })).toBeInTheDocument();
+    expect(screen.getByText("WF-000200")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(await screen.findByText("Request #thr_page2_0")).toBeInTheDocument();
+    expect(await screen.findByText("WF-000210")).toBeInTheDocument();
 
     // Logout clears cached customer data
     await user.click(screen.getByRole("button", { name: "Sign Out" }));
@@ -340,6 +346,7 @@ describe("Customer Dashboard and Requests List", () => {
       workflows: [
         {
           thread_id: "thr_alpha111",
+          workflow_reference: "WF-000301",
           current_stage: "investigate",
           workflow_status: "running",
           needs_information: false,
@@ -348,6 +355,7 @@ describe("Customer Dashboard and Requests List", () => {
         },
         {
           thread_id: "thr_beta2222",
+          workflow_reference: "WF-000302",
           current_stage: "completed",
           workflow_status: "completed",
           needs_information: false,
@@ -375,13 +383,13 @@ describe("Customer Dashboard and Requests List", () => {
     expect(await screen.findByText("Welcome back, Meera Kapoor")).toBeInTheDocument();
     await router.navigate("/customer/requests");
 
-    expect(await screen.findByText("Request #thr_alpha111")).toBeInTheDocument();
-    expect(screen.getByText("Request #thr_beta2222")).toBeInTheDocument();
-    expect(screen.getByText("Investigation")).toBeInTheDocument();
+    expect(await screen.findByText("Investigation")).toBeInTheDocument();
+    expect(screen.getByText("WF-000301")).toBeInTheDocument();
+    expect(screen.getByText("WF-000302")).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Search loaded requests"), "beta");
-    expect(screen.queryByText("Request #thr_alpha111")).not.toBeInTheDocument();
-    expect(screen.getByText("Request #thr_beta2222")).toBeInTheDocument();
+    expect(screen.queryByText("WF-000301")).not.toBeInTheDocument();
+    expect(screen.getByText("WF-000302")).toBeInTheDocument();
 
     await user.selectOptions(
       screen.getByLabelText("Status (loaded page)"),
@@ -392,8 +400,8 @@ describe("Customer Dashboard and Requests List", () => {
     ).toBeInTheDocument();
 
     await user.click(screen.getAllByRole("button", { name: "Clear filters" })[0]!);
-    expect(screen.getByText("Request #thr_alpha111")).toBeInTheDocument();
-    expect(screen.getByText("Request #thr_beta2222")).toBeInTheDocument();
+    expect(screen.getByText("WF-000301")).toBeInTheDocument();
+    expect(screen.getByText("WF-000302")).toBeInTheDocument();
   });
 
   it("renders human-readable Escalated label for both escalated and escalation stages", () => {

@@ -21,6 +21,25 @@ class WorkflowReferenceRepository:
         stmt = select(WorkflowReference).where(WorkflowReference.thread_id == thread_id)
         return self._session.scalar(stmt)
 
+    def get_by_reference_number(self, reference_number: str) -> WorkflowReference | None:
+        """Return the persisted reference record for a WF-XXXXXX reference, if any."""
+        cleaned = reference_number.strip().upper()
+        if not cleaned:
+            return None
+        stmt = select(WorkflowReference).where(
+            WorkflowReference.reference_number == cleaned
+        )
+        return self._session.scalar(stmt)
+
+    def resolve_thread_id(self, identifier: str) -> str:
+        """Resolve a WF-XXXXXX reference to its internal thread_id, or return identifier."""
+        cleaned = identifier.strip()
+        if cleaned.upper().startswith("WF-"):
+            row = self.get_by_reference_number(cleaned)
+            if row is not None:
+                return row.thread_id
+        return cleaned
+
     def get_reference_map(self, thread_ids: Sequence[str]) -> dict[str, str]:
         """Return a mapping of thread_id -> reference_number for existing records."""
         unique_ids = [tid for tid in dict.fromkeys(thread_ids) if tid]

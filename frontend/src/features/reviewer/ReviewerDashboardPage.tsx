@@ -23,10 +23,13 @@ import {
 } from "@/features/customer/customerFormatters";
 import {
   computeSampleMetrics,
+  formatCompactId,
   formatEscalationCategory,
   getApprovalStatusVariant,
   getEscalationStatusVariant,
+  getReviewerWorkflowIdentifier,
   getRiskLevelVariant,
+  getWorkflowRouteId,
 } from "@/features/reviewer/reviewerFormatters";
 import {
   useReviewerEscalations,
@@ -203,7 +206,12 @@ export function ReviewerDashboardPage() {
                       <Badge variant={getApprovalStatusVariant(item.approval_status)}>
                         {item.approval_status}
                       </Badge>
-                      <Link to={`/reviewer/workflows/${item.thread_id}`}>
+                      <Link
+                        to={`/reviewer/workflows/${getWorkflowRouteId(
+                          item.workflow_reference,
+                          item.thread_id,
+                        )}`}
+                      >
                         <Button variant="secondary" size="sm">
                           Review
                         </Button>
@@ -259,7 +267,12 @@ export function ReviewerDashboardPage() {
                     <Badge variant={getApprovalStatusVariant(item.approval_status)}>
                       {item.approval_status}
                     </Badge>
-                    <Link to={`/reviewer/workflows/${item.thread_id}`}>
+                    <Link
+                      to={`/reviewer/workflows/${getWorkflowRouteId(
+                        item.workflow_reference,
+                        item.thread_id,
+                      )}`}
+                    >
                       <Button variant="ghost" size="sm">
                         Inspect
                       </Button>
@@ -300,34 +313,35 @@ export function ReviewerDashboardPage() {
           />
         ) : (
           <ul className={styles.list}>
-            {openEscalations.map((esc) => (
-              <li key={esc.escalation_id} className={styles.listItem}>
-                <div className={styles.itemPrimary}>
-                  <span className={styles.mono}>
-                    {formatWorkflowReference(
-                      esc.workflow_reference,
-                      esc.thread_id,
-                      "Workflow #",
-                    )}{" "}
-                    · {esc.escalation_id}
-                  </span>
-                  <span className={styles.itemMeta}>
-                    {formatEscalationCategory(esc.escalation_category)}
-                    {` · Created ${formatIsoDate(esc.created_at)}`}
-                  </span>
-                </div>
-                <div className={styles.itemActions}>
-                  <Badge variant={getEscalationStatusVariant(esc.status)}>
-                    {esc.status}
-                  </Badge>
-                  <Link to={`/reviewer/escalations/${esc.escalation_id}`}>
-                    <Button variant="secondary" size="sm">
-                      Inspect
-                    </Button>
-                  </Link>
-                </div>
-              </li>
-            ))}
+            {openEscalations.map((esc) => {
+              const idInfo = getReviewerWorkflowIdentifier(
+                esc.workflow_reference,
+                esc.thread_id,
+              );
+              return (
+                <li key={esc.escalation_id} className={styles.listItem}>
+                  <div className={styles.itemPrimary}>
+                    <span className={styles.mono} title={`${idInfo.internalId} / ${esc.escalation_id}`}>
+                      {idInfo.primary} · {formatCompactId(esc.escalation_id, 14)}
+                    </span>
+                    <span className={styles.itemMeta}>
+                      {formatEscalationCategory(esc.escalation_category)}
+                      {` · Created ${formatIsoDate(esc.created_at)}`}
+                    </span>
+                  </div>
+                  <div className={styles.itemActions}>
+                    <Badge variant={getEscalationStatusVariant(esc.status)}>
+                      {esc.status}
+                    </Badge>
+                    <Link to={`/reviewer/escalations/${esc.escalation_id}`}>
+                      <Button variant="secondary" size="sm">
+                        Inspect
+                      </Button>
+                    </Link>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </Card>

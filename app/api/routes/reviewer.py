@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status as http_status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies.workflows import get_support_workflow_service
 from app.auth.dependencies import get_trusted_reviewer_context
+from app.db.models import ApprovalRequest
 from app.db.models.enums import ApprovalStatus, EscalationStatus
 from app.db.session import get_db
 from app.repositories.workflow_reference_repository import WorkflowReferenceRepository
@@ -121,15 +123,40 @@ async def get_reviewer_workflow(
     workspace_service: ReviewerWorkspaceService = Depends(
         _get_reviewer_workspace_service
     ),
+    session: Session = Depends(get_db),
 ) -> ReviewerWorkflowDetailResponse:
     """Return reviewer-safe details for a support workflow."""
+    resolved_tid = WorkflowReferenceRepository(session).resolve_thread_id(thread_id)
     try:
         result = await workflow_service.get_workflow_state_for_reviewer(
-            thread_id, reviewer=reviewer
+            resolved_tid, reviewer=reviewer
         )
         customer = workspace_service.get_customer_summary(
             result.customer_id, reviewer=reviewer
         )
+    except ResourceNotFoundError as exc:
+        orphan = session.scalar(
+            select(ApprovalRequest).where(
+                ApprovalRequest.workflow_id == resolved_tid
+            )
+        )
+        if orphan is not None:
+            ref_row = WorkflowReferenceRepository(session).get_by_thread_id(
+                orphan.workflow_id
+            )
+            wf_ref = ref_row.reference_number if ref_row is not None else None
+            raise HTTPException(
+                status_code=http_status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "workflow_checkpoint_unavailable",
+                    "workflow_reference": wf_ref,
+                    "message": (
+                        "This workflow's approval record exists, but its execution "
+                        "checkpoint is missing. It cannot be inspected, approved, or executed."
+                    ),
+                },
+            ) from exc
+        raise _http_error_from_service(exc) from exc
     except ServiceError as exc:
         raise _http_error_from_service(exc) from exc
 
@@ -154,9 +181,10 @@ async def approve_reviewer_workflow(
     session: Session = Depends(get_db),
 ) -> ReviewerWorkflowDetailResponse:
     """Approve a pending workflow and resume execution through existing services."""
+    resolved_tid = WorkflowReferenceRepository(session).resolve_thread_id(thread_id)
     try:
         result = await workflow_service.approve_workflow_for_reviewer(
-            thread_id,
+            resolved_tid,
             reviewer=reviewer,
             comments=payload.comments,
         )
@@ -188,9 +216,10 @@ async def reject_reviewer_workflow(
     session: Session = Depends(get_db),
 ) -> ReviewerWorkflowDetailResponse:
     """Reject a pending workflow without executing financial actions."""
+    resolved_tid = WorkflowReferenceRepository(session).resolve_thread_id(thread_id)
     try:
         result = await workflow_service.reject_workflow_for_reviewer(
-            thread_id,
+            resolved_tid,
             reviewer=reviewer,
             comments=payload.reason,
         )
@@ -217,11 +246,13 @@ async def get_reviewer_workflow_audit(
     workspace_service: ReviewerWorkspaceService = Depends(
         _get_reviewer_workspace_service
     ),
+    session: Session = Depends(get_db),
 ) -> ReviewerAuditListResponse:
     """Return chronological, sanitized audit events for a workflow."""
+    resolved_tid = WorkflowReferenceRepository(session).resolve_thread_id(thread_id)
     try:
         result = await workflow_service.get_workflow_state_for_reviewer(
-            thread_id, reviewer=reviewer
+            resolved_tid, reviewer=reviewer
         )
         events = workspace_service.list_audit_events(
             reviewer=reviewer,
@@ -275,6 +306,23 @@ def list_reviewer_escalations(
     )
 
 
+def _escalation_detail_response(
+    session: Session,
+    case: Any,
+    events: list[Any],
+) -> ReviewerEscalationDetailResponse:
+    ref_row = (
+        WorkflowReferenceRepository(session).get_by_thread_id(case.workflow_id)
+        if case.workflow_reference is None
+        else None
+    )
+    return to_reviewer_escalation_detail(
+        case,
+        audit_events=events,
+        workflow_reference=ref_row.reference_number if ref_row is not None else None,
+    )
+
+
 @router.get(
     "/escalations/{escalation_id}",
     response_model=ReviewerEscalationDetailResponse,
@@ -290,19 +338,10 @@ def get_reviewer_escalation(
         case, events = escalation_service.get_escalation_detail(
             reviewer=reviewer, escalation_id=escalation_id
         )
-        ref_row = (
-            WorkflowReferenceRepository(session).get_by_thread_id(case.workflow_id)
-            if case.workflow_reference is None
-            else None
-        )
     except ServiceError as exc:
         raise _http_error_from_service(exc) from exc
 
-    return to_reviewer_escalation_detail(
-        case,
-        audit_events=events,
-        workflow_reference=ref_row.reference_number if ref_row is not None else None,
-    )
+    return _escalation_detail_response(session, case, events)
 
 
 @router.post(
@@ -313,6 +352,7 @@ def acknowledge_reviewer_escalation(
     escalation_id: str,
     reviewer: TrustedReviewerContext = Depends(get_trusted_reviewer_context),
     escalation_service: EscalationService = Depends(_get_escalation_service),
+    session: Session = Depends(get_db),
 ) -> ReviewerEscalationDetailResponse:
     """Acknowledge an OPEN escalation case using server-derived reviewer identity."""
     try:
@@ -327,7 +367,7 @@ def acknowledge_reviewer_escalation(
     except ServiceError as exc:
         raise _http_error_from_service(exc) from exc
 
-    return to_reviewer_escalation_detail(case, audit_events=events)
+    return _escalation_detail_response(session, case, events)
 
 
 @router.post(
@@ -339,6 +379,7 @@ def resolve_reviewer_escalation(
     payload: ReviewerEscalationResolveRequest,
     reviewer: TrustedReviewerContext = Depends(get_trusted_reviewer_context),
     escalation_service: EscalationService = Depends(_get_escalation_service),
+    session: Session = Depends(get_db),
 ) -> ReviewerEscalationDetailResponse:
     """Resolve an active escalation case without triggering approvals or financial execution."""
     try:
@@ -354,7 +395,7 @@ def resolve_reviewer_escalation(
     except ServiceError as exc:
         raise _http_error_from_service(exc) from exc
 
-    return to_reviewer_escalation_detail(case, audit_events=events)
+    return _escalation_detail_response(session, case, events)
 
 
 @router.post(
@@ -366,6 +407,7 @@ def dismiss_reviewer_escalation(
     payload: ReviewerEscalationDismissRequest,
     reviewer: TrustedReviewerContext = Depends(get_trusted_reviewer_context),
     escalation_service: EscalationService = Depends(_get_escalation_service),
+    session: Session = Depends(get_db),
 ) -> ReviewerEscalationDetailResponse:
     """Dismiss an active escalation case without triggering approvals or financial execution."""
     try:
@@ -381,4 +423,4 @@ def dismiss_reviewer_escalation(
     except ServiceError as exc:
         raise _http_error_from_service(exc) from exc
 
-    return to_reviewer_escalation_detail(case, audit_events=events)
+    return _escalation_detail_response(session, case, events)

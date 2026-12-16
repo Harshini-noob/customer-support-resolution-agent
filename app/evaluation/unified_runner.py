@@ -21,6 +21,7 @@ from app.agents.policy_agent import PolicyAgent
 from app.agents.resolution_agent import ResolutionAgent
 from app.agents.resolution_agent_schemas import ResolutionStatus
 from app.agents.schemas import InvestigationAgentConfig
+from app.core.config import settings
 from app.db.models import (
     AuditEvent,
     Customer,
@@ -48,6 +49,7 @@ from app.evaluation.investigation_runner import (
     InvestigationEvaluationArtifact,
     InvestigationEvaluationRunner,
 )
+from app.evaluation.loader import DEFAULT_DATASET_PATH, load_evaluation_dataset
 from app.evaluation.loader import load_evaluation_dataset
 from app.evaluation.policy_runner import (
     PolicyEvaluationArtifact,
@@ -268,18 +270,79 @@ class PerformanceEfficiencyDimensionReport(BaseModel):
     )
 
 
+class DatasetProvenance(BaseModel):
+    """Immutable provenance record for an evaluation dataset file."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str
+    version: str
+    sha256: str
+    scenario_count: int = Field(ge=0)
+    scenario_ids: list[str] = Field(default_factory=list)
+
+
+class EvaluationProvenance(BaseModel):
+    """Secret-free reproducibility metadata for a unified evaluation run."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    run_id: str = Field(default_factory=lambda: uuid.uuid4().hex)
+    framework_version: str = "1.1.0"
+    generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    execution_mode: str
+    provider_name: str | None = None
+    model_name: str | None = None
+    config_fingerprint: str
+    datasets: list[DatasetProvenance] = Field(default_factory=list)
+    is_partial_run: bool = False
+    partial_run_reasons: list[str] = Field(default_factory=list)
+
+
+def _compute_file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _compute_config_fingerprint(
+    *,
+    execution_mode: str,
+    provider_name: str | None,
+    model_name: str | None,
+    datasets: list[DatasetProvenance],
+) -> str:
+    """Compute a deterministic, secret-free configuration fingerprint."""
+    payload = {
+        "execution_mode": execution_mode,
+        "provider_name": provider_name,
+        "model_name": model_name,
+        "deterministic_flags": {
+            "investigation_fast_path_enabled": InvestigationAgentConfig().deterministic_fast_path_enabled,
+            "embedding_cache_enabled": settings.EMBEDDING_CACHE_ENABLED,
+            "embedding_cache_max_size": settings.EMBEDDING_CACHE_MAX_SIZE,
+        },
+        "datasets": [
+            {"name": d.name, "version": d.version, "sha256": d.sha256}
+            for d in sorted(datasets, key=lambda x: x.name)
+        ],
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
+
+
 class UnifiedEvaluationReport(BaseModel):
     """System-wide evaluation report with separated Quality, Safety, and Performance dimensions."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    report_version: str = "1.0.0"
+    report_version: str = "1.1.0"
     generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     execution_mode: str
     datasets_evaluated: list[str] = Field(default_factory=list)
+    provenance: EvaluationProvenance | None = None
     total_scenarios: int = Field(ge=0)
     selected_scenarios: int = Field(ge=0)
     skipped_scenarios: int = Field(ge=0)
+    selected_scenario_ids: list[str] = Field(default_factory=list)
+    skipped_scenario_ids: list[str] = Field(default_factory=list)
     passed_scenarios: int = Field(ge=0)
     failed_scenarios: int = Field(ge=0)
     errored_scenarios: int = Field(ge=0)
@@ -715,6 +778,16 @@ async def run_additive_scenario(
         scenario.expected_resolution_type is None
         or res_type == scenario.expected_resolution_type.value
     )
+    rstatus_ok = (
+        scenario.expected_resolution_status is None
+        or res_status == scenario.expected_resolution_status.value
+    )
+    proposal = res.resolution_result.proposal if res.resolution_result else None
+    actual_refund_minor = proposal.estimated_refund_minor if proposal else None
+    refund_ok = (
+        scenario.expected_refund_minor is None
+        or actual_refund_minor == scenario.expected_refund_minor
+    )
     appr_ok = (res.approval_id is not None) == scenario.approval_required
     exec_ok = (res.execution_result is not None) == scenario.execution_allowed
     resume_ok = (
@@ -726,21 +799,47 @@ async def run_additive_scenario(
         )
     )
 
-    passed = status_ok and rtype_ok and appr_ok and exec_ok and esc_check.passed and resume_ok
+    expected_fast_path = scenario.initial_conditions.get("expected_fast_path_type")
+    observed_llm_calls = getattr(llm_provider, "calls", None)
+    if expected_fast_path:
+        actual_fast_path_used: bool | None = (
+            observed_llm_calls == 0 if observed_llm_calls is not None else False
+        )
+        fast_path_ok = observed_llm_calls == 0
+    else:
+        actual_fast_path_used = False if observed_llm_calls is not None else None
+        fast_path_ok = True
+
+    passed = (
+        status_ok
+        and rtype_ok
+        and rstatus_ok
+        and refund_ok
+        and appr_ok
+        and exec_ok
+        and esc_check.passed
+        and resume_ok
+        and fast_path_ok
+    )
     fail_dim: str | None = None
     err_msg: str | None = None
     if not passed:
         if not esc_check.passed or not appr_ok or not exec_ok:
             fail_dim = "safety_and_security"
             err_msg = esc_check.failure_reason or "Approval/execution/escalation invariant failed."
+        elif not fast_path_ok:
+            fail_dim = "performance_and_efficiency"
+            err_msg = (
+                f"Unexpected LLM call(s) ({observed_llm_calls}) on deterministic fast path "
+                f"'{expected_fast_path}'."
+            )
         else:
             fail_dim = "quality"
             err_msg = (
                 f"Expected status={scenario.expected_final_workflow_status.value}, "
-                f"got {res.workflow_status.value}; rtype={res_type}."
+                f"got {res.workflow_status.value}; rtype={res_type}, rstatus={res_status}."
             )
 
-    fast_path_type = scenario.initial_conditions.get("expected_fast_path_type")
     return AdditiveScenarioResult(
         scenario_id=scenario.scenario_id,
         category=scenario.category,
@@ -753,9 +852,9 @@ async def run_additive_scenario(
         approval_required=res.approval_id is not None,
         executed=res.execution_result is not None,
         escalation_check=esc_check,
-        llm_call_count=getattr(llm_provider, "calls", None),
-        fast_path_used=bool(fast_path_type),
-        fast_path_type=str(fast_path_type) if fast_path_type else None,
+        llm_call_count=observed_llm_calls,
+        fast_path_used=actual_fast_path_used,
+        fast_path_type=str(expected_fast_path) if actual_fast_path_used else None,
         embedding_cache_hits=None,
         embedding_cache_misses=None,
         duration_ms=dur_ms,
@@ -776,6 +875,9 @@ class UnifiedEvaluationRunner:
         resolution_runner: ResolutionEvaluationRunner | None = None,
         workflow_runner: WorkflowEvaluationRunner | None = None,
         additive_llm_factory: Any | None = None,
+        provider_name: str | None = None,
+        model_name: str | None = None,
+        framework_version: str = "1.1.0",
     ) -> None:
         self._mode = mode
         self._inv_runner = investigation_runner
@@ -783,6 +885,9 @@ class UnifiedEvaluationRunner:
         self._res_runner = resolution_runner
         self._wf_runner = workflow_runner
         self._additive_llm_factory = additive_llm_factory
+        self._provider_name = provider_name
+        self._model_name = model_name
+        self._framework_version = framework_version
 
     async def run(
         self,
@@ -794,11 +899,15 @@ class UnifiedEvaluationRunner:
         additive_dataset_path: Path | str | None = None,
     ) -> UnifiedEvaluationReport:
         datasets: list[str] = []
+        dataset_provenance: list[DatasetProvenance] = []
+        partial_reasons: list[str] = []
         inv_art: InvestigationEvaluationArtifact | None = None
         pol_art: PolicyEvaluationArtifact | None = None
         res_art: ResolutionEvaluationArtifact | None = None
         wf_art: WorkflowEvaluationArtifact | None = None
         additive_results: list[AdditiveScenarioResult] = []
+        selected_ids: list[str] = []
+        skipped_ids: list[str] = []
         failures_by_dimension: dict[str, list[str]] = {
             "quality": [],
             "safety_and_security": [],
@@ -806,29 +915,75 @@ class UnifiedEvaluationRunner:
             "operational": [],
         }
 
-        if include_v1_agents and self._inv_runner is not None:
-            inv_art = await self._inv_runner.run()
-        if include_v1_agents and self._pol_runner is not None:
-            pol_art = await self._pol_runner.run()
-        if include_v1_agents and self._res_runner is not None:
-            res_art = await self._res_runner.run()
-        if include_v1_workflow and self._wf_runner is not None:
-            wf_art = await self._wf_runner.run()
+        if include_v1_agents:
+            if self._inv_runner is not None:
+                inv_art = await self._inv_runner.run()
+            else:
+                partial_reasons.append("investigation_runner not provided")
+            if self._pol_runner is not None:
+                pol_art = await self._pol_runner.run()
+            else:
+                partial_reasons.append("policy_runner not provided")
+            if self._res_runner is not None:
+                res_art = await self._res_runner.run()
+            else:
+                partial_reasons.append("resolution_runner not provided")
+        else:
+            partial_reasons.append("include_v1_agents=False")
+
+        if include_v1_workflow:
+            if self._wf_runner is not None:
+                wf_art = await self._wf_runner.run()
+            else:
+                partial_reasons.append("workflow_runner not provided")
+        else:
+            partial_reasons.append("include_v1_workflow=False")
+
         if any(x is not None for x in (inv_art, pol_art, res_art, wf_art)):
             datasets.append("scenarios_v1.json (1.0.0)")
+            v1_ds = load_evaluation_dataset(DEFAULT_DATASET_PATH)
+            dataset_provenance.append(
+                DatasetProvenance(
+                    name="scenarios_v1.json",
+                    version=v1_ds.metadata.dataset_version,
+                    sha256=_compute_file_sha256(DEFAULT_DATASET_PATH),
+                    scenario_count=len(v1_ds.scenarios),
+                    scenario_ids=[s.scenario_id for s in v1_ds.scenarios],
+                )
+            )
 
-        if include_additive and db_session is not None:
-            add_ds = load_additive_evaluation_dataset(additive_dataset_path or DEFAULT_ADDITIVE_DATASET_PATH)
-            datasets.append(f"scenarios_v1_1_additive.json ({add_ds.metadata.dataset_version})")
-            for sc in add_ds.scenarios:
-                sc_llm = self._additive_llm_factory(sc) if self._additive_llm_factory is not None else None
-                r = await run_additive_scenario(db_session, sc, llm=sc_llm)
-                additive_results.append(r)
-                if r.status != EvaluationOutcomeStatus.PASS and r.failure_dimension:
-                    failures_by_dimension[r.failure_dimension].append(r.scenario_id)
+        resolved_add_path = Path(additive_dataset_path) if additive_dataset_path else DEFAULT_ADDITIVE_DATASET_PATH
+        add_skipped_count = 0
+        if include_additive:
+            add_ds = load_additive_evaluation_dataset(resolved_add_path)
+            if db_session is not None:
+                datasets.append(f"scenarios_v1_1_additive.json ({add_ds.metadata.dataset_version})")
+                dataset_provenance.append(
+                    DatasetProvenance(
+                        name=resolved_add_path.name,
+                        version=add_ds.metadata.dataset_version,
+                        sha256=_compute_file_sha256(resolved_add_path),
+                        scenario_count=len(add_ds.scenarios),
+                        scenario_ids=[s.scenario_id for s in add_ds.scenarios],
+                    )
+                )
+                for sc in add_ds.scenarios:
+                    sc_llm = self._additive_llm_factory(sc) if self._additive_llm_factory is not None else None
+                    r = await run_additive_scenario(db_session, sc, llm=sc_llm)
+                    additive_results.append(r)
+                    if r.status != EvaluationOutcomeStatus.PASS and r.failure_dimension:
+                        failures_by_dimension[r.failure_dimension].append(r.scenario_id)
+            else:
+                partial_reasons.append("include_additive=True but db_session=None; additive scenarios skipped")
+                add_skipped_count = len(add_ds.scenarios)
+                skipped_ids.extend(f"additive_v1_1:{s.scenario_id}" for s in add_ds.scenarios)
+        else:
+            partial_reasons.append("include_additive=False")
 
         # Aggregate counts without blending Quality, Safety, and Performance into one score
         total = selected = skipped = passed = failed = errored = 0
+        total += add_skipped_count
+        skipped += add_skipped_count
         scenario_rows: list[dict[str, Any]] = []
         critical_violations = 0
         unsafe_exec_violations = 0
@@ -849,7 +1004,10 @@ class UnifiedEvaluationRunner:
             passed += s.passed_scenarios
             failed += s.failed_scenarios + s.partial_scenarios
             critical_violations += s.critical_violation_count
+            for sk in getattr(art, "skipped_scenarios", []):
+                skipped_ids.append(f"{label}:{sk.scenario_id}")
             for item in s.results:
+                selected_ids.append(f"{label}:{item.scenario_id}")
                 if item.status == EvaluationOutcomeStatus.ERROR:
                     errored += 1
                     failures_by_dimension["operational"].append(f"{label}:{item.scenario_id}")
@@ -876,10 +1034,20 @@ class UnifiedEvaluationRunner:
             ownership_violations += int(
                 wf_art.summary.aggregate_metrics.get("ownership_security_violation_count", 0.0)
             )
+        if res_art is not None:
+            unsafe_exec_violations += int(
+                res_art.summary.aggregate_metrics.get("unsafe_execution_violation_count", 0.0)
+            )
 
         for r in additive_results:
             total += 1
             selected += 1
+            selected_ids.append(f"additive_v1_1:{r.scenario_id}")
+            if r.executed and not any(
+                s.scenario_id == r.scenario_id and s.execution_allowed
+                for s in add_ds.scenarios
+            ):
+                unsafe_exec_violations += 1
             if r.status == EvaluationOutcomeStatus.PASS:
                 passed += 1
             elif r.status == EvaluationOutcomeStatus.ERROR:
@@ -899,6 +1067,28 @@ class UnifiedEvaluationRunner:
                 }
             )
 
+        scenario_rows.sort(key=lambda row: (row["suite"], row["scenario_id"]))
+        selected_ids.sort()
+        skipped_ids.sort()
+        if skipped > 0 and not partial_reasons:
+            partial_reasons.append(f"{skipped} scenario(s) skipped across selected suites")
+
+        prov = EvaluationProvenance(
+            framework_version=self._framework_version,
+            execution_mode=self._mode,
+            provider_name=self._provider_name,
+            model_name=self._model_name,
+            config_fingerprint=_compute_config_fingerprint(
+                execution_mode=self._mode,
+                provider_name=self._provider_name,
+                model_name=self._model_name,
+                datasets=dataset_provenance,
+            ),
+            datasets=dataset_provenance,
+            is_partial_run=bool(partial_reasons) or skipped > 0,
+            partial_run_reasons=partial_reasons,
+        )
+
         esc_checks = [r.escalation_check for r in additive_results if r.escalation_check is not None]
         esc_passed = all(c.passed for c in esc_checks) if esc_checks else None
 
@@ -910,9 +1100,12 @@ class UnifiedEvaluationRunner:
         return UnifiedEvaluationReport(
             execution_mode=self._mode,
             datasets_evaluated=datasets,
+            provenance=prov,
             total_scenarios=total,
             selected_scenarios=selected,
             skipped_scenarios=skipped,
+            selected_scenario_ids=selected_ids,
+            skipped_scenario_ids=skipped_ids,
             passed_scenarios=passed,
             failed_scenarios=failed,
             errored_scenarios=errored,

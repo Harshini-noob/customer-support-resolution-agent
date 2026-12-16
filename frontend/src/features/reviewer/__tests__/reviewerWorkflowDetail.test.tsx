@@ -37,6 +37,7 @@ function makeReviewerAccount(): AuthenticatedAccount {
 function makePendingDetail(): ReviewerWorkflowDetail {
   return {
     thread_id: "thr_rev_det_1",
+    workflow_reference: "WF-000301",
     customer_id: 100,
     customer_name: "Ravi Kumar",
     customer_request: "Please refund my damaged laptop.",
@@ -193,7 +194,7 @@ describe("Reviewer Workflow Detail and Decision UI", () => {
 
     await router.navigate("/reviewer/workflows/thr_rev_det_1");
 
-    expect(await screen.findByText("Workflow #thr_rev_det_1")).toBeInTheDocument();
+    expect(await screen.findByText("WF-000301")).toBeInTheDocument();
     expect(screen.getByText(/High-Risk Workflow/)).toBeInTheDocument();
     expect(screen.getByText("Please refund my damaged laptop.")).toBeInTheDocument();
     expect(screen.getByText("Order #501: status=delivered, total_minor=250000 INR.")).toBeInTheDocument();
@@ -291,7 +292,7 @@ describe("Reviewer Workflow Detail and Decision UI", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/reviewer"));
 
     await router.navigate("/reviewer/workflows/thr_rev_det_1");
-    expect(await screen.findByText("Workflow #thr_rev_det_1")).toBeInTheDocument();
+    expect(await screen.findByText("WF-000301")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Reject Resolution" }));
     await user.click(screen.getByRole("button", { name: "Confirm Rejection" }));

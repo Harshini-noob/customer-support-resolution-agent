@@ -30,20 +30,15 @@ export function getWorkflowStatusDisplay(status: WorkflowStatus): WorkflowStatus
 
 export function formatWorkflowReference(
   workflowReference: string | null | undefined,
-  threadId: string | null | undefined,
-  fallbackPrefix = "Request #",
-  sliceLength?: number,
+  _threadId?: string | null | undefined,
+  _fallbackPrefix = "Request #",
+  _sliceLength?: number,
 ): string {
   const ref = workflowReference?.trim();
   if (ref) {
     return ref;
   }
-  const tid = threadId?.trim();
-  if (tid) {
-    const displayId = sliceLength ? tid.slice(0, sliceLength) : tid;
-    return `${fallbackPrefix}${displayId}`;
-  }
-  return "Reference Pending";
+  return "Workflow Reference Unavailable";
 }
 
 export function getCustomerStageLabel(stage: string): string {

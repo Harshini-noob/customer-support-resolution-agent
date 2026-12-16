@@ -53,7 +53,7 @@ def test_additive_dataset_loads_and_v1_remains_unchanged() -> None:
     assert len(v1.scenarios) == 30
 
     v1_1 = load_additive_evaluation_dataset(DEFAULT_ADDITIVE_DATASET_PATH)
-    assert v1_1.metadata.dataset_version == "1.1.0"
+    assert v1_1.metadata.dataset_version == "1.1.1"
     assert len(v1_1.scenarios) == 5
     assert [s.scenario_id for s in v1_1.scenarios] == [
         "EVAL-031",

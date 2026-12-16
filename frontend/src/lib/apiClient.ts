@@ -17,12 +17,14 @@ export interface NormalizedApiError {
   code: ApiErrorCode;
   message: string;
   correlationId: string | null;
+  workflowReference?: string | null;
 }
 
 export class ApiClientError extends Error implements NormalizedApiError {
   public readonly status: number;
   public readonly code: ApiErrorCode;
   public readonly correlationId: string | null;
+  public readonly workflowReference: string | null;
 
   constructor(error: NormalizedApiError) {
     super(error.message);
@@ -30,6 +32,7 @@ export class ApiClientError extends Error implements NormalizedApiError {
     this.status = error.status;
     this.code = error.code;
     this.correlationId = error.correlationId;
+    this.workflowReference = error.workflowReference ?? null;
   }
 
   get isUnauthorized(): boolean {
@@ -57,6 +60,12 @@ function extractErrorMessage(payload: unknown, fallback: string): string {
     if (typeof record.detail === "string" && record.detail.trim()) {
       return record.detail;
     }
+    if (typeof record.detail === "object" && record.detail !== null && !Array.isArray(record.detail)) {
+      const detailObj = record.detail as Record<string, unknown>;
+      if (typeof detailObj.message === "string" && detailObj.message.trim()) {
+        return detailObj.message;
+      }
+    }
     if (Array.isArray(record.detail) && record.detail.length > 0) {
       const first = record.detail[0];
       if (
@@ -72,6 +81,21 @@ function extractErrorMessage(payload: unknown, fallback: string): string {
     }
   }
   return fallback;
+}
+
+function extractWorkflowReference(payload: unknown): string | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const record = payload as Record<string, unknown>;
+  if (typeof record.workflow_reference === "string" && record.workflow_reference.trim()) {
+    return record.workflow_reference.trim();
+  }
+  if (typeof record.detail === "object" && record.detail !== null && !Array.isArray(record.detail)) {
+    const detailObj = record.detail as Record<string, unknown>;
+    if (typeof detailObj.workflow_reference === "string" && detailObj.workflow_reference.trim()) {
+      return detailObj.workflow_reference.trim();
+    }
+  }
+  return null;
 }
 
 export interface ApiClientConfig {
@@ -179,6 +203,7 @@ export class ApiClient {
           `Request failed with status ${response.status}.`,
         ),
         correlationId: responseCorrelationId,
+        workflowReference: extractWorkflowReference(parsedBody),
       });
     }
 

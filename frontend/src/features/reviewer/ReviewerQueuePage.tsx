@@ -16,11 +16,12 @@ import {
 import {
   formatIsoDate,
   formatMinorCurrency,
-  formatWorkflowReference,
 } from "@/features/customer/customerFormatters";
 import {
   getApprovalStatusVariant,
+  getReviewerWorkflowIdentifier,
   getRiskLevelVariant,
+  getWorkflowRouteId,
 } from "@/features/reviewer/reviewerFormatters";
 import { useReviewerWorkflows } from "@/features/reviewer/useReviewerQueries";
 import { ApiClientError } from "@/lib/apiClient";
@@ -68,20 +69,38 @@ export function ReviewerQueuePage() {
     {
       key: "workflow",
       header: "Workflow",
-      mono: true,
+      width: "10.5rem",
       render: (item) => {
         const isHighRisk = item.risk_level.toLowerCase() === "high";
+        const idInfo = getReviewerWorkflowIdentifier(
+          item.workflow_reference,
+          item.thread_id,
+        );
         return (
-          <span>
-            {isHighRisk ? (
-              <ShieldAlert
-                size={14}
-                aria-hidden="true"
-                className={`${styles.inlineIcon} ${styles.dangerIcon}`}
-              />
+          <div className={styles.idStack} title={idInfo.internalId}>
+            <span
+              className={[
+                styles.idPrimary,
+                !idInfo.isFriendly ? styles.idPending : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            >
+              {isHighRisk ? (
+                <ShieldAlert
+                  size={14}
+                  aria-hidden="true"
+                  className={`${styles.inlineIcon} ${styles.dangerIcon}`}
+                />
+              ) : null}
+              {idInfo.primary}
+            </span>
+            {idInfo.secondary ? (
+              <span className={styles.idSecondary} aria-label={`Internal workflow ID ${idInfo.internalId}`}>
+                {idInfo.secondary}
+              </span>
             ) : null}
-            {formatWorkflowReference(item.workflow_reference, item.thread_id, "")}
-          </span>
+          </div>
         );
       },
     },
@@ -242,7 +261,12 @@ export function ReviewerQueuePage() {
                 />
               }
               rowActions={(item) => (
-                <Link to={`/reviewer/workflows/${item.thread_id}`}>
+                <Link
+                  to={`/reviewer/workflows/${getWorkflowRouteId(
+                    item.workflow_reference,
+                    item.thread_id,
+                  )}`}
+                >
                   <Button variant="secondary" size="sm">
                     Inspect
                   </Button>
