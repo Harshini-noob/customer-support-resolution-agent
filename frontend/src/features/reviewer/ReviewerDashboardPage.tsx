@@ -8,7 +8,7 @@ import {
 import { Link } from "react-router-dom";
 import {
   Badge,
-  Button,
+  buttonClassName,
   Card,
   EmptyState,
   ErrorState,
@@ -75,11 +75,9 @@ export function ReviewerDashboardPage() {
         title="Reviewer Operations"
         description="Loaded queue sample (up to 50 most recent approval records; not account-wide totals)."
         actions={
-          <Link to="/reviewer/queue">
-            <Button variant="primary">
-              <span>Open Approval Queue</span>
-              <ArrowRight size={16} aria-hidden="true" />
-            </Button>
+          <Link to="/reviewer/queue" className={buttonClassName("primary")}>
+            <span>Open Approval Queue</span>
+            <ArrowRight size={16} aria-hidden="true" />
           </Link>
         }
       />
@@ -139,11 +137,12 @@ export function ReviewerDashboardPage() {
           title="Recent Pending Approvals"
           subtitle="Workflows currently awaiting human authorization."
           actions={
-            <Link to="/reviewer/queue">
-              <Button variant="ghost" size="sm">
-                <span>View full queue</span>
-                <ArrowRight size={14} aria-hidden="true" />
-              </Button>
+            <Link
+              to="/reviewer/queue"
+              className={buttonClassName("ghost", "sm")}
+            >
+              <span>View full queue</span>
+              <ArrowRight size={14} aria-hidden="true" />
             </Link>
           }
         >
@@ -211,10 +210,9 @@ export function ReviewerDashboardPage() {
                           item.workflow_reference,
                           item.thread_id,
                         )}`}
+                        className={buttonClassName("secondary", "sm")}
                       >
-                        <Button variant="secondary" size="sm">
-                          Review
-                        </Button>
+                        Review
                       </Link>
                     </div>
                   </li>
@@ -272,10 +270,9 @@ export function ReviewerDashboardPage() {
                         item.workflow_reference,
                         item.thread_id,
                       )}`}
+                      className={buttonClassName("ghost", "sm")}
                     >
-                      <Button variant="ghost" size="sm">
-                        Inspect
-                      </Button>
+                      Inspect
                     </Link>
                   </div>
                 </li>
@@ -289,11 +286,12 @@ export function ReviewerDashboardPage() {
         title="Open Escalations"
         subtitle="Escalated workflows requiring manual triage (separate from the approval queue)."
         actions={
-          <Link to="/reviewer/escalations">
-            <Button variant="ghost" size="sm">
-              <span>Open Escalation Inbox</span>
-              <ArrowRight size={14} aria-hidden="true" />
-            </Button>
+          <Link
+            to="/reviewer/escalations"
+            className={buttonClassName("ghost", "sm")}
+          >
+            <span>Open Escalation Inbox</span>
+            <ArrowRight size={14} aria-hidden="true" />
           </Link>
         }
       >
@@ -333,10 +331,11 @@ export function ReviewerDashboardPage() {
                     <Badge variant={getEscalationStatusVariant(esc.status)}>
                       {esc.status}
                     </Badge>
-                    <Link to={`/reviewer/escalations/${esc.escalation_id}`}>
-                      <Button variant="secondary" size="sm">
-                        Inspect
-                      </Button>
+                    <Link
+                      to={`/reviewer/escalations/${esc.escalation_id}`}
+                      className={buttonClassName("secondary", "sm")}
+                    >
+                      Inspect
                     </Link>
                   </div>
                 </li>

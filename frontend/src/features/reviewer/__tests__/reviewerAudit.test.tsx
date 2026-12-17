@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -168,11 +168,12 @@ describe("Reviewer Audit History UI", () => {
     await router.navigate("/reviewer/workflows/thr_audit_1/audit");
 
     expect(await screen.findByText("Workflow Audit Trail")).toBeInTheDocument();
-    expect(screen.getByText(/Approval Requested \(Proposed\)/)).toBeInTheDocument();
-    expect(screen.getByText(/Approval Granted/)).toBeInTheDocument();
-    expect(screen.getByText(/Execution Attempted/)).toBeInTheDocument();
-    expect(screen.getByText(/Execution Pending \/ Unknown/)).toBeInTheDocument();
-    expect(screen.getByText(/Verification Completed/)).toBeInTheDocument();
+    const timeline = within(screen.getByRole("list", { name: "Audit history timeline" }));
+    expect(timeline.getByText(/Approval Requested \(Proposed\)/)).toBeInTheDocument();
+    expect(timeline.getByText(/Approval Granted/)).toBeInTheDocument();
+    expect(timeline.getByText(/Execution Attempted/)).toBeInTheDocument();
+    expect(timeline.getByText(/Execution Pending \/ Unknown/)).toBeInTheDocument();
+    expect(timeline.getByText(/Verification Completed/)).toBeInTheDocument();
 
     // Sensitive metadata keys excluded
     expect(document.body.textContent).not.toContain("fp_should_be_hidden");
@@ -187,7 +188,7 @@ describe("Reviewer Audit History UI", () => {
     // Event type filter
     await user.selectOptions(screen.getByLabelText("Event Type"), "approval_granted");
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
-    expect(screen.getByText(/Approval Granted/)).toBeInTheDocument();
+    expect(timeline.getByText(/Approval Granted/)).toBeInTheDocument();
 
     // Logout clears reviewer audit cache
     await user.click(screen.getByRole("button", { name: "Sign Out" }));
@@ -309,8 +310,11 @@ describe("Reviewer Audit History UI", () => {
 
     await router.navigate("/reviewer/workflows/thr_rec_1/audit");
 
-    expect(await screen.findByText(/Refund Reconciled/)).toBeInTheDocument();
-    expect(screen.getByText(/Refund Reconciliation/)).toBeInTheDocument();
+    const recTimeline = within(
+      await screen.findByRole("list", { name: "Audit history timeline" }),
+    );
+    expect(recTimeline.getByText(/Refund Reconciled/)).toBeInTheDocument();
+    expect(recTimeline.getByText(/Refund Reconciliation/)).toBeInTheDocument();
     expect(
       screen.getByText(/Verification succeeded does not mean refund reconciliation succeeded/i),
     ).toBeInTheDocument();

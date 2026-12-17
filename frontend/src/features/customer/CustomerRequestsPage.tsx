@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import {
   Badge,
   Button,
+  buttonClassName,
   Card,
   DataTable,
   EmptyState,
@@ -124,11 +125,12 @@ export function CustomerRequestsPage() {
         title="My Support Requests"
         description="Track active investigations, review proposals, and respond when additional information is needed."
         actions={
-          <Link to="/customer/requests/new">
-            <Button variant="primary" size="sm">
-              <PlusCircle size={15} aria-hidden="true" />
-              <span>New Request</span>
-            </Button>
+          <Link
+            to="/customer/requests/new"
+            className={buttonClassName("primary", "sm")}
+          >
+            <PlusCircle size={15} aria-hidden="true" />
+            <span>New Request</span>
           </Link>
         }
       />
@@ -148,10 +150,11 @@ export function CustomerRequestsPage() {
             title="You have no support requests yet."
             description="Submit a support request to get help with an order, refund, or policy question."
             action={
-              <Link to="/customer/requests/new">
-                <Button variant="primary" size="sm">
-                  Submit First Request
-                </Button>
+              <Link
+                to="/customer/requests/new"
+                className={buttonClassName("primary", "sm")}
+              >
+                Submit First Request
               </Link>
             }
           />
@@ -235,10 +238,11 @@ export function CustomerRequestsPage() {
                 />
               }
               rowActions={(wf) => (
-                <Link to={`/customer/requests/${wf.thread_id}`}>
-                  <Button variant="secondary" size="sm">
-                    View Details
-                  </Button>
+                <Link
+                  to={`/customer/requests/${wf.thread_id}`}
+                  className={buttonClassName("secondary", "sm")}
+                >
+                  View Details
                 </Link>
               )}
             />

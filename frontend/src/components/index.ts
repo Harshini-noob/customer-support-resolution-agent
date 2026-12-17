@@ -1,6 +1,7 @@
 export { Badge, type BadgeProps, type BadgeVariant } from "./Badge";
 export {
   Button,
+  buttonClassName,
   type ButtonProps,
   type ButtonSize,
   type ButtonVariant,

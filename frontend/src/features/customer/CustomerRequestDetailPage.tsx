@@ -5,19 +5,23 @@ import {
   FileText,
   MessageSquare,
 } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   Badge,
   Button,
+  buttonClassName,
   Card,
   ErrorState,
   LoadingState,
   PageHeader,
 } from "@/components";
 import {
+  formatCustomerInvestigationSummary,
+  formatEvidenceCheckLabel,
   formatIsoDate,
   formatMinorCurrency,
+  formatResolutionType,
   formatWorkflowReference,
   getCustomerStageLabel,
   getWorkflowStatusDisplay,
@@ -55,6 +59,20 @@ const PIPELINE_STAGES = [
   { key: "execution", label: "Execution" },
   { key: "verification", label: "Verification" },
 ] as const;
+
+const INLINE_POLICY_TOKEN_RE = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+
+function renderInlinePolicyText(text: string): ReactNode[] {
+  return text.split(INLINE_POLICY_TOKEN_RE).map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return <code key={idx}>{part.slice(1, -1)}</code>;
+    }
+    return part;
+  });
+}
 
 function getPipelineStageIndex(stage: string): number {
   switch (stage) {
@@ -291,10 +309,11 @@ export function CustomerRequestDetailPage() {
       <Card
         title="Support Request"
         actions={
-          <Link to="/customer/requests">
-            <Button variant="secondary" size="sm">
-              Back to Requests
-            </Button>
+          <Link
+            to="/customer/requests"
+            className={buttonClassName("secondary", "sm")}
+          >
+            Back to Requests
           </Link>
         }
       >
@@ -533,7 +552,9 @@ export function CustomerRequestDetailPage() {
             {workflow.investigation_summary || verifiedFacts.length > 0 ? (
               <div className={styles.stack}>
                 {workflow.investigation_summary ? (
-                  <p className={styles.bodyText}>{workflow.investigation_summary}</p>
+                  <p className={styles.bodyText}>
+                    {formatCustomerInvestigationSummary(workflow.investigation_summary)}
+                  </p>
                 ) : null}
                 {verifiedFacts.length > 0 ? (
                   <ul className={styles.list}>
@@ -547,9 +568,13 @@ export function CustomerRequestDetailPage() {
                 {evidenceRefs.length > 0 ? (
                   <p className={styles.itemMeta}>
                     Verified checks:{" "}
-                    {evidenceRefs
-                      .map((ref) => `${ref.tool_name} (${ref.summary})`)
-                      .join(", ")}
+                    {Array.from(
+                      new Set(
+                        evidenceRefs.map((ref) =>
+                          formatEvidenceCheckLabel(ref.tool_name),
+                        ),
+                      ),
+                    ).join(", ")}
                   </p>
                 ) : null}
               </div>
@@ -573,7 +598,9 @@ export function CustomerRequestDetailPage() {
                 <div className={styles.kvGrid}>
                   <div>
                     <p className={styles.kvLabel}>Resolution Type</p>
-                    <p className={styles.kvValue}>{proposal.resolution_type}</p>
+                    <p className={styles.kvValue}>
+                      {formatResolutionType(proposal.resolution_type)}
+                    </p>
                   </div>
                   <div>
                     <p className={styles.kvLabel}>Proposed Action</p>
@@ -629,7 +656,9 @@ export function CustomerRequestDetailPage() {
                         {cit.version ? ` · Version ${cit.version}` : ""}
                       </span>
                       {cit.supporting_text ? (
-                        <span className={styles.itemMeta}>{cit.supporting_text}</span>
+                        <span className={styles.itemMeta}>
+                          {renderInlinePolicyText(cit.supporting_text)}
+                        </span>
                       ) : null}
                     </div>
                   </li>

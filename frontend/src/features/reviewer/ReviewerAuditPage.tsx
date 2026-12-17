@@ -3,7 +3,7 @@ import { useId, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   Badge,
-  Button,
+  buttonClassName,
   Card,
   EmptyState,
   ErrorState,
@@ -12,6 +12,7 @@ import {
   type BadgeVariant,
 } from "@/components";
 import { formatIsoDate } from "@/features/customer/customerFormatters";
+import { formatEscalationCategory } from "@/features/reviewer/reviewerFormatters";
 import { useReviewerWorkflowAudit } from "@/features/reviewer/useReviewerQueries";
 import { ApiClientError } from "@/lib/apiClient";
 import type { ReviewerAuditEvent } from "@/types/api";
@@ -215,10 +216,11 @@ export function ReviewerAuditPage() {
       <Card
         title="Workflow Audit Trail"
         actions={
-          <Link to={`/reviewer/workflows/${threadId ?? ""}`}>
-            <Button variant="secondary" size="sm">
-              Back to Workflow
-            </Button>
+          <Link
+            to={`/reviewer/workflows/${threadId ?? ""}`}
+            className={buttonClassName("secondary", "sm")}
+          >
+            Back to Workflow
           </Link>
         }
       >
@@ -247,10 +249,11 @@ export function ReviewerAuditPage() {
             : `Thread ID: ${auditQuery.data?.thread_id ?? threadId ?? "unknown"}`
         }
         actions={
-          <Link to={`/reviewer/workflows/${threadId ?? ""}`}>
-            <Button variant="secondary" size="sm">
-              Back to Workflow
-            </Button>
+          <Link
+            to={`/reviewer/workflows/${threadId ?? ""}`}
+            className={buttonClassName("secondary", "sm")}
+          >
+            Back to Workflow
           </Link>
         }
       />
@@ -276,7 +279,7 @@ export function ReviewerAuditPage() {
               <option value="">All event types</option>
               {availableTypes.map((type) => (
                 <option key={type} value={type}>
-                  {type}
+                  {formatEscalationCategory(type)}
                 </option>
               ))}
             </select>

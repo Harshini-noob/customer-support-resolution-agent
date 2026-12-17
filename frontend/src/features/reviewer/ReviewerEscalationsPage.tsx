@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import {
   Badge,
   Button,
+  buttonClassName,
   Card,
   DataTable,
   EmptyState,
@@ -272,10 +273,37 @@ export function ReviewerEscalationsPage() {
             onRetry={() => void escalationsQuery.refetch()}
           />
         ) : items.length === 0 ? (
-          <EmptyState
-            title="No escalations match the selected filters."
-            description="Adjust status or category filters, or refresh to check for new escalations."
-          />
+          <>
+            <EmptyState
+              title={
+                page > 0
+                  ? `No escalations on page ${page + 1}.`
+                  : "No escalations match the selected filters."
+              }
+              description={
+                page > 0
+                  ? "Return to the previous page to view loaded escalations."
+                  : "Adjust status or category filters, or refresh to check for new escalations."
+              }
+            />
+            {page > 0 ? (
+              <div className={styles.paginationRow}>
+                <span className={styles.paginationInfo}>Page {page + 1}</span>
+                <div className={styles.paginationButtons}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setPage((prev) => Math.max(0, prev - 1))}
+                  >
+                    Previous
+                  </Button>
+                  <Button variant="secondary" size="sm" disabled>
+                    Next
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </>
         ) : (
           <>
             <DataTable
@@ -299,10 +327,11 @@ export function ReviewerEscalationsPage() {
                 />
               }
               rowActions={(item) => (
-                <Link to={`/reviewer/escalations/${item.escalation_id}`}>
-                  <Button variant="secondary" size="sm">
-                    Inspect
-                  </Button>
+                <Link
+                  to={`/reviewer/escalations/${item.escalation_id}`}
+                  className={buttonClassName("secondary", "sm")}
+                >
+                  Inspect
                 </Link>
               )}
             />

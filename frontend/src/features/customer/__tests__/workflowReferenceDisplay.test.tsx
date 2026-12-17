@@ -289,14 +289,14 @@ describe("Workflow Reference Display", () => {
     expect(await screen.findByText("WF-000005")).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(uuid);
 
-    await user.click(screen.getByRole("button", { name: "Inspect" }));
+    await user.click(screen.getByRole("link", { name: "Inspect" }));
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/reviewer/workflows/WF-000005");
     });
     expect(await screen.findByRole("heading", { name: "WF-000005" })).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(uuid);
 
-    await user.click(screen.getByRole("button", { name: "Audit History" }));
+    await user.click(screen.getByRole("link", { name: "Audit History" }));
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/reviewer/workflows/WF-000005/audit");
     });

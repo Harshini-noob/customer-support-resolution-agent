@@ -32,7 +32,7 @@ class OrderRepository(BaseRepository[Order]):
             select(Order)
             .options(selectinload(Order.items))
             .where(Order.customer_id == customer_id)
-            .order_by(Order.id)
+            .order_by(Order.created_at.desc(), Order.id.desc())
             .offset(offset)
             .limit(limit)
         )

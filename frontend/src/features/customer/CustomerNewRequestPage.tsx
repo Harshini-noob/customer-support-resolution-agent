@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   Badge,
   Button,
+  buttonClassName,
   Card,
   ErrorState,
   LoadingState,
@@ -232,10 +233,11 @@ export function CustomerNewRequestPage() {
         title="Submit Support Request"
         description="Provide details about your issue so ResolveAI can investigate, check policies, and propose a resolution."
         actions={
-          <Link to="/customer/requests">
-            <Button variant="secondary" size="sm">
-              Back to Requests
-            </Button>
+          <Link
+            to="/customer/requests"
+            className={buttonClassName("secondary", "sm")}
+          >
+            Back to Requests
           </Link>
         }
       />
@@ -442,11 +444,13 @@ export function CustomerNewRequestPage() {
             ) : null}
 
             <div className={styles.formActions}>
-              <Link to="/customer/requests">
-                <Button variant="ghost" disabled={createMutation.isPending}>
-                  Cancel
-                </Button>
-              </Link>
+              <Button
+                variant="ghost"
+                disabled={createMutation.isPending}
+                onClick={() => navigate("/customer/requests")}
+              >
+                Cancel
+              </Button>
               <Button
                 type="submit"
                 variant="primary"

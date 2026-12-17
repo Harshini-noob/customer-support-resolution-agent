@@ -11,6 +11,16 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
 }
 
+export function buttonClassName(
+  variant: ButtonVariant = "primary",
+  size: ButtonSize = "md",
+  className = "",
+): string {
+  return [styles.button, styles[variant], styles[size], className]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function Button({
   variant = "primary",
   size = "md",
@@ -21,9 +31,7 @@ export function Button({
   children,
   ...rest
 }: ButtonProps) {
-  const classes = [styles.button, styles[variant], styles[size], className]
-    .filter(Boolean)
-    .join(" ");
+  const classes = buttonClassName(variant, size, className);
 
   return (
     <button

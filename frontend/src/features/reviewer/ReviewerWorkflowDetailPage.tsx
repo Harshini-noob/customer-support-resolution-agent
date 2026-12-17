@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import {
   Badge,
   Button,
+  buttonClassName,
   Card,
   ErrorState,
   LoadingState,
@@ -12,6 +13,7 @@ import {
 import {
   formatIsoDate,
   formatMinorCurrency,
+  formatResolutionType,
   formatWorkflowReference,
   getCustomerStageLabel,
   getWorkflowStatusDisplay,
@@ -107,10 +109,11 @@ export function ReviewerWorkflowDetailPage() {
       <Card
         title="Workflow Review"
         actions={
-          <Link to="/reviewer/queue">
-            <Button variant="secondary" size="sm">
-              Back to Queue
-            </Button>
+          <Link
+            to="/reviewer/queue"
+            className={buttonClassName("secondary", "sm")}
+          >
+            Back to Queue
           </Link>
         }
       >
@@ -215,6 +218,14 @@ export function ReviewerWorkflowDetailPage() {
 
   const isNonExecutableProposal =
     proposal !== null && proposal.resolution_type !== "refund";
+  const uniqueCitations = Array.from(
+    new Map(
+      workflow.policy_citations.map((cit) => [
+        `${cit.policy_id}|${cit.section_title ?? ""}|${cit.version ?? ""}|${cit.supporting_text ?? ""}`,
+        cit,
+      ]),
+    ).values(),
+  );
 
   return (
     <div className={styles.stack}>
@@ -241,15 +252,15 @@ export function ReviewerWorkflowDetailPage() {
                 workflow.workflow_reference,
                 workflow.thread_id,
               )}/audit`}
+              className={buttonClassName("secondary", "sm")}
             >
-              <Button variant="secondary" size="sm">
-                Audit History
-              </Button>
+              Audit History
             </Link>
-            <Link to="/reviewer/queue">
-              <Button variant="ghost" size="sm">
-                Back to Queue
-              </Button>
+            <Link
+              to="/reviewer/queue"
+              className={buttonClassName("ghost", "sm")}
+            >
+              Back to Queue
             </Link>
           </div>
         }
@@ -329,9 +340,9 @@ export function ReviewerWorkflowDetailPage() {
             subtitle="Retrieved policy citations."
             actions={<Badge variant="info">Policy Citations</Badge>}
           >
-            {workflow.policy_citations.length > 0 ? (
+            {uniqueCitations.length > 0 ? (
               <ul className={styles.list}>
-                {workflow.policy_citations.map((cit, idx) => (
+                {uniqueCitations.map((cit, idx) => (
                   <li key={`${cit.policy_id}-${idx}`} className={styles.listItem}>
                     <div className={styles.itemPrimary}>
                       <span className={styles.mono}>
@@ -374,7 +385,9 @@ export function ReviewerWorkflowDetailPage() {
                 <div className={styles.kvGrid}>
                   <div>
                     <p className={styles.kvLabel}>Resolution Type</p>
-                    <p className={styles.kvValue}>{proposal.resolution_type}</p>
+                    <p className={styles.kvValue}>
+                      {formatResolutionType(proposal.resolution_type)}
+                    </p>
                   </div>
                   <div>
                     <p className={styles.kvLabel}>Proposed Action</p>
@@ -512,9 +525,9 @@ export function ReviewerWorkflowDetailPage() {
               {isNonExecutableProposal && proposal ? (
                 <div className={styles.infoBanner}>
                   Manual follow-up only: automated execution does not support{" "}
-                  <strong>{proposal.resolution_type}</strong>. Approving records
-                  your sign-off and routes this workflow to specialist escalation
-                  with no payment or shipment action.
+                  <strong>{formatResolutionType(proposal.resolution_type)}</strong>.
+                  Approving records your sign-off and routes this workflow to
+                  specialist escalation with no payment or shipment action.
                 </div>
               ) : null}
 

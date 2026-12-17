@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import {
   Badge,
   Button,
+  buttonClassName,
   Card,
   DataTable,
   EmptyState,
@@ -229,10 +230,37 @@ export function ReviewerQueuePage() {
             onRetry={() => void queueQuery.refetch()}
           />
         ) : items.length === 0 ? (
-          <EmptyState
-            title="No workflows match the selected filters."
-            description="Adjust status or risk level filters to inspect other approval records."
-          />
+          <>
+            <EmptyState
+              title={
+                page > 0
+                  ? `No approval records on page ${page + 1}.`
+                  : "No workflows match the selected filters."
+              }
+              description={
+                page > 0
+                  ? "Return to the previous page to view loaded approval records."
+                  : "Adjust status or risk level filters to inspect other approval records."
+              }
+            />
+            {page > 0 ? (
+              <div className={styles.paginationBar}>
+                <span>Page {page + 1}</span>
+                <div className={styles.paginationButtons}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  >
+                    Previous
+                  </Button>
+                  <Button variant="secondary" size="sm" disabled>
+                    Next
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </>
         ) : (
           <>
             <DataTable
@@ -266,10 +294,9 @@ export function ReviewerQueuePage() {
                     item.workflow_reference,
                     item.thread_id,
                   )}`}
+                  className={buttonClassName("secondary", "sm")}
                 >
-                  <Button variant="secondary" size="sm">
-                    Inspect
-                  </Button>
+                  Inspect
                 </Link>
               )}
             />

@@ -404,7 +404,7 @@ describe("Reviewer Escalation Inbox UI", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("POL-RET-001")).toBeInTheDocument();
-    expect(screen.getByText("workflow_escalated")).toBeInTheDocument();
+    expect(screen.getByText("Workflow Escalated")).toBeInTheDocument();
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Acknowledge" }));

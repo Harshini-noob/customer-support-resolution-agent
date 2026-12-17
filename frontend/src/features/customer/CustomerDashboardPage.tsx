@@ -10,7 +10,7 @@ import {
 import { Link } from "react-router-dom";
 import {
   Badge,
-  Button,
+  buttonClassName,
   Card,
   EmptyState,
   ErrorState,
@@ -60,11 +60,9 @@ export function CustomerDashboardPage() {
         }
         description="Submit support requests, track active investigations, respond to clarifications, and review your recent orders."
         actions={
-          <Link to="/customer/requests/new">
-            <Button variant="primary">
-              <PlusCircle size={16} aria-hidden="true" />
-              <span>New Support Request</span>
-            </Button>
+          <Link to="/customer/requests/new" className={buttonClassName("primary")}>
+            <PlusCircle size={16} aria-hidden="true" />
+            <span>New Support Request</span>
           </Link>
         }
       />
@@ -121,11 +119,12 @@ export function CustomerDashboardPage() {
           title="Recent Support Requests"
           subtitle="Your latest support cases and current status."
           actions={
-            <Link to="/customer/requests">
-              <Button variant="ghost" size="sm">
-                <span>View all</span>
-                <ArrowRight size={14} aria-hidden="true" />
-              </Button>
+            <Link
+              to="/customer/requests"
+              className={buttonClassName("ghost", "sm")}
+            >
+              <span>View all</span>
+              <ArrowRight size={14} aria-hidden="true" />
             </Link>
           }
         >
@@ -143,10 +142,11 @@ export function CustomerDashboardPage() {
               title="You have not submitted any support requests yet."
               description="Need help with an order, refund, or delivery? Start a request and ResolveAI will investigate."
               action={
-                <Link to="/customer/requests/new">
-                  <Button variant="secondary" size="sm">
-                    Create Support Request
-                  </Button>
+                <Link
+                  to="/customer/requests/new"
+                  className={buttonClassName("secondary", "sm")}
+                >
+                  Create Support Request
                 </Link>
               }
             />
@@ -173,10 +173,11 @@ export function CustomerDashboardPage() {
                       <Badge variant={statusDisplay.variant}>
                         {statusDisplay.label}
                       </Badge>
-                      <Link to={`/customer/requests/${wf.thread_id}`}>
-                        <Button variant="secondary" size="sm">
-                          View
-                        </Button>
+                      <Link
+                        to={`/customer/requests/${wf.thread_id}`}
+                        className={buttonClassName("secondary", "sm")}
+                      >
+                        View
                       </Link>
                     </div>
                   </li>

@@ -146,3 +146,52 @@ export function computeWorkflowCounts(
     resolved,
   };
 }
+
+export function formatResolutionType(resolutionType: string): string {
+  switch (resolutionType.toLowerCase()) {
+    case "refund":
+      return "Refund";
+    case "replacement":
+      return "Replacement";
+    case "cancellation":
+      return "Cancellation";
+    case "return_rejection":
+      return "Return / Refund Rejection";
+    case "escalation":
+      return "Specialist Escalation";
+    case "request_information":
+      return "More Information Requested";
+    case "no_action":
+      return "No Action Required";
+    default:
+      return resolutionType
+        .replace(/_/g, " ")
+        .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  }
+}
+
+export function formatCustomerInvestigationSummary(summary: string): string {
+  if (/^completed via deterministic fast path/i.test(summary.trim())) {
+    return "Order and account records were checked automatically.";
+  }
+  return summary;
+}
+
+export function formatEvidenceCheckLabel(toolName: string): string {
+  switch (toolName) {
+    case "investigate_customer":
+      return "Order & account verification";
+    case "get_order_details":
+      return "Order details check";
+    case "get_payment_verification":
+      return "Payment verification";
+    case "get_return_history":
+      return "Return history check";
+    case "get_customer_tickets":
+      return "Support ticket history check";
+    default:
+      return toolName
+        .replace(/_/g, " ")
+        .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  }
+}

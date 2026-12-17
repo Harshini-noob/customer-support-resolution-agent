@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import {
   Badge,
   Button,
+  buttonClassName,
   Card,
   EmptyState,
   ErrorState,
@@ -77,10 +78,11 @@ export function ReviewerEscalationDetailPage() {
       <Card
         title="Escalation Detail"
         actions={
-          <Link to="/reviewer/escalations">
-            <Button variant="secondary" size="sm">
-              Back to Escalations
-            </Button>
+          <Link
+            to="/reviewer/escalations"
+            className={buttonClassName("secondary", "sm")}
+          >
+            Back to Escalations
           </Link>
         }
       >
@@ -206,10 +208,11 @@ export function ReviewerEscalationDetailPage() {
         description={`Case ${compactEscalationId} · Source stage: ${escalation.source_stage}`}
         actions={
           <div className={styles.decisionActions}>
-            <Link to="/reviewer/escalations">
-              <Button variant="secondary" size="sm">
-                Back to Escalations
-              </Button>
+            <Link
+              to="/reviewer/escalations"
+              className={buttonClassName("secondary", "sm")}
+            >
+              Back to Escalations
             </Link>
             <Button
               variant="secondary"
@@ -368,7 +371,7 @@ export function ReviewerEscalationDetailPage() {
                 {escalation.audit_events.map((event) => (
                   <li key={event.event_id} className={styles.listItem}>
                     <div className={styles.itemPrimary}>
-                      <span className={styles.mono}>{event.event_type}</span>
+                      <span>{formatEscalationCategory(event.event_type)}</span>
                       <span className={styles.itemMeta}>
                         Actor: {event.actor_type}
                         {event.actor_id ? ` (${event.actor_id})` : ""} ·{" "}
@@ -382,7 +385,7 @@ export function ReviewerEscalationDetailPage() {
           </Card>
         </div>
 
-        <aside className={styles.stickyAside}>
+        <aside className={styles.stickyAside} aria-label="Reviewer actions">
           <Card
             title="Reviewer Actions"
             subtitle="Triage this escalation. Resolving or dismissing does not approve or execute refunds."
@@ -399,10 +402,9 @@ export function ReviewerEscalationDetailPage() {
                     escalation.workflow_reference,
                     escalation.thread_id,
                   )}`}
+                  className={buttonClassName("secondary", "sm")}
                 >
-                  <Button variant="secondary" size="sm">
-                    Inspect Workflow State
-                  </Button>
+                  Inspect Workflow State
                 </Link>
               </div>
             ) : (
