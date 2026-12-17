@@ -102,6 +102,7 @@ export function ReviewerWorkflowDetailPage() {
     const message = isCheckpointMissing
       ? "This workflow's approval record exists, but its execution checkpoint is missing. It cannot be inspected, approved, or executed."
       : (apiErr?.message ?? "An unexpected error occurred.");
+
     return (
       <Card
         title="Workflow Review"
@@ -211,6 +212,9 @@ export function ReviewerWorkflowDetailPage() {
       }
     }
   }
+
+  const isNonExecutableProposal =
+    proposal !== null && proposal.resolution_type !== "refund";
 
   return (
     <div className={styles.stack}>
@@ -505,6 +509,15 @@ export function ReviewerWorkflowDetailPage() {
                 ) : null}
               </div>
 
+              {isNonExecutableProposal && proposal ? (
+                <div className={styles.infoBanner}>
+                  Manual follow-up only: automated execution does not support{" "}
+                  <strong>{proposal.resolution_type}</strong>. Approving records
+                  your sign-off and routes this workflow to specialist escalation
+                  with no payment or shipment action.
+                </div>
+              ) : null}
+
               <div className={styles.infoBanner}>
                 Backend role and separation-of-duties checks are enforced on
                 submission.
@@ -572,6 +585,13 @@ export function ReviewerWorkflowDetailPage() {
                           )})`
                         : ""}
                     </p>
+                    {isNonExecutableProposal ? (
+                      <p className={styles.mutedText}>
+                        Approving will not execute an automated payment or
+                        shipment action. It records reviewer sign-off and hands
+                        this case off to specialist escalation.
+                      </p>
+                    ) : null}
                     <div>
                       <label
                         htmlFor={approveCommentId}

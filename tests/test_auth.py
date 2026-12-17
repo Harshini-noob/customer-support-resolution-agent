@@ -626,3 +626,113 @@ def test_provision_account_cli_reset_password_and_rollback(
     assert rc_fail == 1
     assert committed is False
     assert rolled_back is True
+
+
+def test_login_sets_httponly_cookie_authenticates_refresh_and_logout_clears(
+    auth_client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _customer, _account = _create_customer_and_account(
+        db_session, email="cookie.user@example.com", password="CookiePass!123"
+    )
+    monkeypatch.setattr(settings, "APP_ENV", "test")
+    monkeypatch.setattr(settings, "AUTH_COOKIE_SECURE", None)
+
+    login_res = auth_client.post(
+        "/api/v1/auth/login",
+        json={"email": "cookie.user@example.com", "password": "CookiePass!123"},
+    )
+    assert login_res.status_code == 200
+    set_cookie = login_res.headers.get("set-cookie", "")
+    assert f"{settings.AUTH_COOKIE_NAME}=" in set_cookie
+    assert "httponly" in set_cookie.lower()
+    assert "samesite=lax" in set_cookie.lower()
+    assert "path=/" in set_cookie.lower()
+
+    # Simulated browser refresh: GET /me relies purely on the HttpOnly cookie
+    me_res = auth_client.get("/api/v1/auth/me")
+    assert me_res.status_code == 200
+    assert me_res.json()["email"] == "cookie.user@example.com"
+
+    # Cross-origin / missing-origin CSRF probes on cookie-authenticated POST must fail closed
+    assert (
+        auth_client.post(
+            "/api/v1/auth/logout",
+            headers={"Origin": "https://evil.example"},
+        ).status_code
+        == 403
+    )
+    assert (
+        auth_client.post(
+            "/api/v1/auth/logout",
+            headers={"Origin": "http://testserver", "Sec-Fetch-Site": "cross-site"},
+        ).status_code
+        == 403
+    )
+    assert auth_client.post("/api/v1/auth/logout").status_code == 403
+
+    # Vite dev proxy origin is allowed in local/test envs
+    from fastapi import Request
+    from app.auth.dependencies import verify_cookie_csrf
+
+    dev_req = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/api/v1/auth/logout",
+            "headers": [(b"host", b"127.0.0.1:8001"), (b"origin", b"http://localhost:5173")],
+        }
+    )
+    verify_cookie_csrf(dev_req)
+
+    # Same-origin logout succeeds and clears the cookie
+    logout_res = auth_client.post(
+        "/api/v1/auth/logout",
+        headers={"Origin": "http://testserver"},
+    )
+    assert logout_res.status_code == 200
+    assert logout_res.json() == {"status": "logged_out"}
+    assert auth_client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_cookie_secure_defaults_true_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.auth.dependencies import is_auth_cookie_secure
+
+    monkeypatch.setattr(settings, "AUTH_COOKIE_SECURE", None)
+    monkeypatch.setattr(settings, "APP_ENV", "production")
+    assert is_auth_cookie_secure() is True
+
+    monkeypatch.setattr(settings, "APP_ENV", "development")
+    assert is_auth_cookie_secure() is False
+
+    monkeypatch.setattr(settings, "AUTH_COOKIE_SECURE", True)
+    assert is_auth_cookie_secure() is True
+
+
+def test_cookie_csrf_rejects_vite_dev_origin_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fastapi import HTTPException, Request
+    from app.auth.dependencies import verify_cookie_csrf
+
+    monkeypatch.setattr(settings, "APP_ENV", "production")
+    monkeypatch.setattr(settings, "AUTH_COOKIE_TRUSTED_ORIGINS", [])
+    req = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "scheme": "https",
+            "path": "/api/v1/auth/logout",
+            "headers": [
+                (b"host", b"api.resolveai.example"),
+                (b"origin", b"http://localhost:5173"),
+            ],
+        }
+    )
+    with pytest.raises(HTTPException) as exc_info:
+        verify_cookie_csrf(req)
+    assert exc_info.value.status_code == 403

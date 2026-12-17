@@ -95,10 +95,14 @@ describe("Reviewer workflow identifier formatting and table UX", () => {
     const oldUuid = "f682880c8af04f81ab7573a94816ecea";
     const newUuid = "f28a0febcb194a22984d9156f2adb7d9";
 
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.includes("/api/v1/reviewer/workflows")) {
         return jsonResponse({
           workflows: [
@@ -177,10 +181,14 @@ describe("Reviewer workflow identifier formatting and table UX", () => {
     const escId = "esc_9aae04a39d2f4d688116915830ff0a6a";
     const wfUuid = "eebdef6c3d614bf790fe0ae41ee2401b";
 
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.includes("/api/v1/reviewer/escalations")) {
         return jsonResponse({
           escalations: [
@@ -238,10 +246,14 @@ describe("Reviewer workflow identifier formatting and table UX", () => {
     const escId = "esc_9aae04a39d2f4d688116915830ff0a6a";
     const wfUuid = "5d1f9fa9346640008116915830ff0a6a";
 
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.endsWith(`/api/v1/reviewer/escalations/${escId}`)) {
         return jsonResponse({
           escalation_id: escId,
@@ -301,10 +313,14 @@ describe("Reviewer workflow identifier formatting and table UX", () => {
     };
     const orphanTid = "f28a0febcb1940f9a670b501891b13c6";
 
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.endsWith(`/api/v1/reviewer/workflows/${orphanTid}`)) {
         return jsonResponse(
           {

@@ -97,6 +97,13 @@ function renderAuthApp(initialPath = "/login", queryClient?: QueryClient) {
 
 describe("Frontend Authentication Integration", () => {
   it("redirects unauthenticated users from protected routes to /login", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      if (String(input).endsWith("/api/v1/auth/me")) {
+        return jsonResponse({ detail: "Authentication required." }, 401);
+      }
+      return jsonResponse({}, 404);
+    });
+
     const { router } = renderAuthApp("/customer/requests");
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/login");
@@ -105,6 +112,45 @@ describe("Frontend Authentication Integration", () => {
     const revApp = renderAuthApp("/reviewer/queue");
     await waitFor(() => {
       expect(revApp.router.state.location.pathname).toBe("/login");
+    });
+  });
+
+  it("restores session on refresh via HttpOnly cookie /me and clears on subsequent 401", async () => {
+    const account = makeAccount("customer");
+    let meAuthed = true;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return meAuthed
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Token expired." }, 401);
+      }
+      if (url.includes("/api/v1/customer/workflows")) {
+        return jsonResponse({ detail: "Token expired." }, 401);
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const { router } = renderAuthApp("/customer");
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/customer");
+    });
+    expect(await screen.findByText("My Support Requests")).toBeInTheDocument();
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe("/api/v1/auth/me");
+    expect((fetchSpy.mock.calls[0]?.[1] as RequestInit | undefined)?.credentials).toBe(
+      "same-origin",
+    );
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+    expect(document.cookie).toBe("");
+
+    // Expired cookie returning 401 on a protected request clears the restored session
+    meAuthed = false;
+    await expect(apiClient.get("/api/v1/customer/workflows")).rejects.toMatchObject({
+      status: 401,
+    });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/login");
     });
   });
 
@@ -120,6 +166,7 @@ describe("Frontend Authentication Integration", () => {
 
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse({ detail: "Authentication required." }, 401))
       .mockResolvedValueOnce(jsonResponse(loginPayload, 200))
       .mockResolvedValueOnce(jsonResponse(account, 200))
       .mockResolvedValueOnce(jsonResponse({ workflows: [], limit: 10, offset: 0 }, 200));
@@ -135,8 +182,9 @@ describe("Frontend Authentication Integration", () => {
       expect(router.state.location.pathname).toBe("/customer");
     });
     expect(await screen.findByText("My Support Requests")).toBeInTheDocument();
-    expect(fetchSpy.mock.calls[0]?.[0]).toBe("/api/v1/auth/login");
-    expect(fetchSpy.mock.calls[1]?.[0]).toBe("/api/v1/auth/me");
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe("/api/v1/auth/me");
+    expect(fetchSpy.mock.calls[1]?.[0]).toBe("/api/v1/auth/login");
+    expect(fetchSpy.mock.calls[2]?.[0]).toBe("/api/v1/auth/me");
 
     // Token must not be persisted in browser storage
     expect(localStorage.length).toBe(0);
@@ -155,6 +203,7 @@ describe("Frontend Authentication Integration", () => {
     };
 
     vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse({ detail: "Authentication required." }, 401))
       .mockResolvedValueOnce(jsonResponse(loginPayload, 200))
       .mockResolvedValueOnce(jsonResponse(account, 200));
 
@@ -172,9 +221,9 @@ describe("Frontend Authentication Integration", () => {
   });
 
   it("shows generic error on invalid credentials (401)", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      jsonResponse({ detail: "Invalid email or password." }, 401),
-    );
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse({ detail: "Authentication required." }, 401))
+      .mockResolvedValueOnce(jsonResponse({ detail: "Invalid email or password." }, 401));
 
     const user = userEvent.setup();
     const { router } = renderAuthApp("/login");
@@ -200,6 +249,7 @@ describe("Frontend Authentication Integration", () => {
     };
 
     vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse({ detail: "Authentication required." }, 401))
       .mockResolvedValueOnce(jsonResponse(loginPayload, 200))
       .mockResolvedValueOnce(jsonResponse({ detail: "Account disabled." }, 401));
 
@@ -227,6 +277,7 @@ describe("Frontend Authentication Integration", () => {
   it("blocks customer from accessing reviewer routes and reviewer from customer routes", async () => {
     const custAccount = makeAccount("customer");
     vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse({ detail: "Authentication required." }, 401))
       .mockResolvedValueOnce(
         jsonResponse({
           access_token: "jwt-cust",
@@ -259,6 +310,7 @@ describe("Frontend Authentication Integration", () => {
     // Now test reviewer blocked from customer route
     const revAccount = makeAccount("reviewer");
     vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse({ status: "logged_out" }, 200))
       .mockResolvedValueOnce(
         jsonResponse({
           access_token: "jwt-rev",
@@ -296,7 +348,8 @@ describe("Frontend Authentication Integration", () => {
     });
     queryClient.setQueryData(["customer", "orders"], [{ order_id: 1 }]);
 
-    vi.spyOn(globalThis, "fetch")
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse({ detail: "Authentication required." }, 401))
       .mockResolvedValueOnce(
         jsonResponse({
           access_token: "jwt-cust-logout",
@@ -306,7 +359,8 @@ describe("Frontend Authentication Integration", () => {
           account,
         }),
       )
-      .mockResolvedValueOnce(jsonResponse(account, 200));
+      .mockResolvedValueOnce(jsonResponse(account, 200))
+      .mockResolvedValueOnce(jsonResponse({ status: "logged_out" }, 200));
 
     const user = userEvent.setup();
     const { router } = renderAuthApp("/login", queryClient);
@@ -329,6 +383,9 @@ describe("Frontend Authentication Integration", () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/login");
     });
+    expect(fetchSpy.mock.calls.some(([u]) => String(u).endsWith("/api/v1/auth/logout"))).toBe(
+      true,
+    );
     expect(queryClient.getQueryData(["customer", "orders"])).toBeUndefined();
 
     const probeSpy = vi

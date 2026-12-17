@@ -1375,7 +1375,7 @@ class PolicyAgent:
             supporting_evidence=[],
             contradicting_evidence=[failure_msg],
             eligibility_interpretation=PolicyEligibilityInterpretation.INELIGIBLE,
-            explanation=f"{failure_msg} Payment execution remains subject to explicit human approval.",
+            explanation=failure_msg,
             citations=citations,
         )
         return assessment, citations

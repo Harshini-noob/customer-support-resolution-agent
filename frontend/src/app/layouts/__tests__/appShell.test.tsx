@@ -95,11 +95,13 @@ async function signInAs(role: "customer" | "reviewer", targetPath: string) {
   };
 
   vi.spyOn(apiClient, "post").mockResolvedValueOnce(loginPayload);
-  vi.spyOn(apiClient, "get").mockResolvedValueOnce(account);
+  vi.spyOn(apiClient, "get")
+    .mockRejectedValueOnce(new Error("Unauthenticated"))
+    .mockResolvedValueOnce(account);
 
   renderWithAuthRoutes(targetPath);
 
-  await user.type(screen.getByLabelText("Email address"), account.email);
+  await user.type(await screen.findByLabelText("Email address"), account.email);
   await user.type(screen.getByLabelText("Password"), "secret-pass");
   await user.click(screen.getByRole("button", { name: "Sign In" }));
 

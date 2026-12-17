@@ -111,6 +111,7 @@ export interface RequestOptions {
   headers?: Record<string, string>;
   signal?: AbortSignal;
   correlationId?: string;
+  suppressAuthHandlers?: boolean;
 }
 
 export class ApiClient {
@@ -165,6 +166,7 @@ export class ApiClient {
         headers,
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
         signal: options.signal,
+        credentials: this.baseUrl ? "include" : "same-origin",
       });
     } catch {
       throw new ApiClientError({
@@ -189,10 +191,12 @@ export class ApiClient {
     }
 
     if (!response.ok) {
-      if (response.status === 401) {
-        this.onUnauthorized?.();
-      } else if (response.status === 403) {
-        this.onForbidden?.();
+      if (!options.suppressAuthHandlers) {
+        if (response.status === 401) {
+          this.onUnauthorized?.();
+        } else if (response.status === 403) {
+          this.onForbidden?.();
+        }
       }
 
       throw new ApiClientError({

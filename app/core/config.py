@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -86,6 +87,10 @@ class Settings(BaseSettings):
     AUTH_ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     AUTH_PASSWORD_MIN_LENGTH: int = 8
     AUTH_PASSWORD_MAX_LENGTH: int = 128
+    AUTH_COOKIE_NAME: str = "resolveai_access_token"
+    AUTH_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
+    AUTH_COOKIE_SECURE: bool | None = None
+    AUTH_COOKIE_TRUSTED_ORIGINS: list[str] = []
 
     model_config = SettingsConfigDict(
         env_file=".env",

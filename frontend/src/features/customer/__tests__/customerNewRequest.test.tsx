@@ -102,7 +102,11 @@ describe("Customer Support Request Creation", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.includes("/api/v1/customer/orders")) {
         return jsonResponse(
           {
@@ -202,7 +206,11 @@ describe("Customer Support Request Creation", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.includes("/api/v1/customer/orders")) {
         return jsonResponse({ orders: [], limit: 50, offset: 0 }, 200);
       }
@@ -278,7 +286,11 @@ describe("Customer Support Request Creation", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.includes("/api/v1/customer/orders")) {
         return jsonResponse(
           {

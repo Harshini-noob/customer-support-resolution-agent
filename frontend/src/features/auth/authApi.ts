@@ -1,4 +1,4 @@
-import { apiClient } from "@/lib/apiClient";
+import { apiClient, type RequestOptions } from "@/lib/apiClient";
 import type {
   AuthenticatedAccount,
   LoginRequest,
@@ -10,7 +10,13 @@ export const authApi = {
     return apiClient.post<LoginResponse>("/api/v1/auth/login", credentials);
   },
 
-  getMe(): Promise<AuthenticatedAccount> {
-    return apiClient.get<AuthenticatedAccount>("/api/v1/auth/me");
+  getMe(options?: Omit<RequestOptions, "method" | "body">): Promise<AuthenticatedAccount> {
+    return apiClient.get<AuthenticatedAccount>("/api/v1/auth/me", options);
+  },
+
+  logout(): Promise<{ status: string }> {
+    return apiClient.post<{ status: string }>("/api/v1/auth/logout", undefined, {
+      suppressAuthHandlers: true,
+    });
   },
 };

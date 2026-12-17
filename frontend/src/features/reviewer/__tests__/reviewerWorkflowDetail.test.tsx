@@ -161,7 +161,11 @@ describe("Reviewer Workflow Detail and Decision UI", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (
         url.endsWith("/api/v1/reviewer/workflows/thr_rev_det_1/approve") &&
         init?.method === "POST"
@@ -263,7 +267,11 @@ describe("Reviewer Workflow Detail and Decision UI", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (
         url.endsWith("/api/v1/reviewer/workflows/thr_rev_det_1/reject") &&
         init?.method === "POST"
@@ -318,5 +326,74 @@ describe("Reviewer Workflow Detail and Decision UI", () => {
 
     await router.navigate("/reviewer/workflows/thr_404");
     expect(await screen.findByText("Workflow not found")).toBeInTheDocument();
+  });
+
+  it("warns reviewers when a pending proposal requires manual follow-up instead of automated execution", async () => {
+    const account = makeReviewerAccount();
+    const loginPayload: LoginResponse = {
+      access_token: "token-rev-manual",
+      token_type: "bearer",
+      expires_in: 1800,
+      expires_at: "2026-12-05T18:00:00Z",
+      account,
+    };
+
+    const manualDetail: ReviewerWorkflowDetail = {
+      ...makePendingDetail(),
+      thread_id: "thr_rev_manual_1",
+      workflow_reference: "WF-001978",
+      proposed_resolution: {
+        resolution_type: "return_rejection",
+        proposed_action: "Reject refund request",
+        explanation: "Order has zero remaining refundable balance.",
+        estimated_refund_minor: null,
+        currency: null,
+        missing_information: [],
+        supporting_citations: [],
+      },
+      risk_assessment: {
+        risk_level: "medium",
+        automatic_execution_allowed: false,
+        human_approval_required: true,
+        reason_codes: ["unsupported_auto_action_type"],
+        risk_factors: [
+          "Resolution type 'return_rejection' is not enabled for automatic execution.",
+        ],
+        explanation: "Medium-risk conditions require human approval before execution.",
+      },
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
+      if (url.endsWith("/api/v1/reviewer/workflows/thr_rev_manual_1")) {
+        return jsonResponse(manualDetail, 200);
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const user = userEvent.setup();
+    const { router } = renderReviewerDetailApp();
+
+    await user.type(screen.getByLabelText("Email address"), "supervisor@example.com");
+    await user.type(screen.getByLabelText("Password"), "RevPass!123");
+    await user.click(screen.getByRole("button", { name: "Sign In" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/reviewer"));
+
+    await router.navigate("/reviewer/workflows/thr_rev_manual_1");
+
+    expect(await screen.findByText("WF-001978")).toBeInTheDocument();
+    expect(screen.getByText(/Manual follow-up only:/)).toBeInTheDocument();
+    expect(screen.getByText(/does not support/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Approve Resolution" }));
+    expect(
+      screen.getByText(/Approving will not execute an automated payment or shipment action/i),
+    ).toBeInTheDocument();
   });
 });

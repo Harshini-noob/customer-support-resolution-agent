@@ -175,8 +175,10 @@ def _seed_order(
     status: OrderStatus = OrderStatus.DELIVERED,
     paid_minor: int = 200000,
     refunded_minor: int = 0,
+    email: str = "res.user@example.com",
+    payment_ref: str = "pay_res_1",
 ):
-    c = Customer(name="Res User", email="res.user@example.com")
+    c = Customer(name="Res User", email=email)
     delivered_at = (
         datetime.now(UTC) - timedelta(days=delivered_days_ago)
         if delivered_days_ago is not None
@@ -198,7 +200,7 @@ def _seed_order(
     )
     p = Payment(
         order=o,
-        provider_reference="pay_res_1",
+        provider_reference=payment_ref,
         status=(
             PaymentStatus.PARTIALLY_REFUNDED
             if refunded_minor > 0
@@ -704,3 +706,400 @@ async def test_request_info_escalation_no_action_and_non_validated_cancellation(
     assert res_cancel.status != ResolutionStatus.VALIDATED
     assert res_cancel.status == ResolutionStatus.REQUIRES_HUMAN_REVIEW
     assert res_cancel.human_review_recommended is True
+
+
+def _make_mixed_return_refund_policy_result() -> PolicyAgentResult:
+    ret_cit = PolicyCitation(
+        policy_id="POL-RET-001",
+        policy_title="Standard Return Policy",
+        policy_version="1.0.0",
+        chunk_id=101,
+        section="Eligibility Window",
+        supporting_text="Customers may request a return within 30 calendar days.",
+        source_path="data/policies/return_policy.md",
+    )
+    ref_cit = PolicyCitation(
+        policy_id="POL-REF-001",
+        policy_title="Payment Verification and Refund Calculation Policy",
+        policy_version="1.0.0",
+        chunk_id=102,
+        section="Refundable Balance",
+        supporting_text="Only captured and partially_refunded payments contribute.",
+        source_path="data/policies/refund_policy.md",
+    )
+    return PolicyAgentResult(
+        status=PolicyAgentStatus.ASSESSED,
+        assessments=[
+            PolicyAssessment(
+                policy_id="POL-RET-001",
+                applicable=True,
+                relevant_conditions=["30 calendar days from delivery"],
+                supporting_evidence=["Delivered 12 days ago"],
+                contradicting_evidence=[],
+                eligibility_interpretation=PolicyEligibilityInterpretation.ELIGIBLE,
+                explanation="Within 30-day return window.",
+                citations=[ret_cit],
+            ),
+            PolicyAssessment(
+                policy_id="POL-REF-001",
+                applicable=True,
+                relevant_conditions=["Remaining refundable balance required"],
+                supporting_evidence=[],
+                contradicting_evidence=[
+                    "Order has zero remaining refundable balance across captured or partially refunded payments."
+                ],
+                eligibility_interpretation=PolicyEligibilityInterpretation.INELIGIBLE,
+                explanation=(
+                    "Order has zero remaining refundable balance across captured "
+                    "or partially refunded payments."
+                ),
+                citations=[ref_cit],
+            ),
+        ],
+        supporting_citations=[ret_cit, ref_cit],
+        human_review_recommended=False,
+    )
+
+
+@pytest.mark.anyio
+async def test_return_rejection_validates_zero_refundable_balance_within_return_window(
+    db_session: Session,
+) -> None:
+    """Reproduces WF-001977: return-eligible order that was already fully refunded."""
+    from app.schemas.risk_approval import RiskLevel, RiskReasonCode
+    from app.services.risk_assessment_service import RiskAssessmentService
+
+    repos = create_repository_bundle(db_session)
+    customer, order, item, payment = _seed_order(
+        db_session, delivered_days_ago=12, paid_minor=75000, refunded_minor=75000
+    )
+    payment.status = PaymentStatus.REFUNDED
+    db_session.flush()
+
+    req_text = "I want a refund for my order as i dont like this color"
+    inv = _make_investigation_result(customer.id, order.id, request_text=req_text)
+    pol = _make_mixed_return_refund_policy_result()
+    llm = _FakeResolutionLLM(
+        {
+            "resolution_type": "return_rejection",
+            "proposed_action": "Reject refund request",
+            "explanation": "Order has zero remaining refundable balance despite being within the 30-day return window.",
+            "supporting_facts": inv.verified_facts,
+            "citation_chunk_ids": [101, 102],
+            "rejection_or_escalation_reason": "Already fully refunded (0 INR remaining refundable balance).",
+        }
+    )
+    agent = ResolutionAgent(
+        llm,
+        eligibility_service=ReturnEligibilityService(repos),
+        refund_service=RefundCalculationService(repos),
+    )
+
+    res = await agent.run(
+        ResolutionAgentRequest(
+            customer_request=req_text,
+            investigation_result=inv,
+            policy_result=pol,
+            order_id=order.id,
+            selected_refund_items=[RefundItemRequest(order_item_id=item.id, quantity=1)],
+        ),
+        context=_ctx(customer.id),
+    )
+
+    assert res.status == ResolutionStatus.VALIDATED
+    assert res.error is None
+    assert res.human_review_recommended is True
+    assert res.proposal is not None
+    assert res.proposal.resolution_type == ResolutionType.RETURN_REJECTION
+    assert (
+        res.proposal.rejection_or_escalation_reason
+        == "Already fully refunded (0 INR remaining refundable balance)."
+    )
+    by_validator = {r.validator_name: r for r in res.deterministic_validations}
+    assert by_validator["ReturnEligibilityService"].passed is True
+    assert by_validator["ReturnEligibilityService"].eligibility_result is not None
+    assert by_validator["ReturnEligibilityService"].eligibility_result.eligible is True
+    assert "separately" in by_validator["ReturnEligibilityService"].message
+    assert by_validator["PaymentService"].passed is True
+    assert by_validator["PaymentService"].reason_code == "no_remaining_refundable_balance"
+    assert "0 INR" in by_validator["PaymentService"].message
+    assert "captured=75000" in by_validator["PaymentService"].message
+    assert "refunded=75000" in by_validator["PaymentService"].message
+
+    risk = RiskAssessmentService().assess(res, policy_result=pol)
+    assert risk.risk_level == RiskLevel.MEDIUM
+    assert RiskReasonCode.BUSINESS_VALIDATION_FAILED not in risk.reason_codes
+    assert RiskReasonCode.UNSUPPORTED_AUTO_ACTION_TYPE in risk.reason_codes
+    assert RiskReasonCode.INCOMPLETE_EVIDENCE not in risk.reason_codes
+
+
+@pytest.mark.anyio
+async def test_return_rejection_flags_available_balance_partial_balance_and_missing_payments(
+    db_session: Session,
+) -> None:
+    repos = create_repository_bundle(db_session)
+
+    # 1. Positive full refundable balance -> accurate conflict message (not just "found order eligible")
+    c1, o1, item1, _p1 = _seed_order(
+        db_session, delivered_days_ago=10, paid_minor=200000, refunded_minor=0
+    )
+    req1 = "I want a refund for my order."
+    inv1 = _make_investigation_result(c1.id, o1.id, request_text=req1)
+    pol1 = _make_mixed_return_refund_policy_result()
+    llm1 = _FakeResolutionLLM(
+        {
+            "resolution_type": "return_rejection",
+            "proposed_action": "Reject refund request",
+            "explanation": "Proposed rejection.",
+            "supporting_facts": inv1.verified_facts,
+            "citation_chunk_ids": [101, 102],
+        }
+    )
+    agent = ResolutionAgent(
+        llm1,
+        eligibility_service=ReturnEligibilityService(repos),
+        refund_service=RefundCalculationService(repos),
+    )
+    res1 = await agent.run(
+        ResolutionAgentRequest(
+            customer_request=req1,
+            investigation_result=inv1,
+            policy_result=pol1,
+            order_id=o1.id,
+            selected_refund_items=[RefundItemRequest(order_item_id=item1.id, quantity=1)],
+        ),
+        context=_ctx(c1.id),
+    )
+    assert res1.status == ResolutionStatus.REQUIRES_HUMAN_REVIEW
+    assert res1.error is not None
+    assert res1.error.code == ResolutionErrorCode.DETERMINISTIC_VALIDATION_FAILED
+    assert "eligible for return" in res1.error.message
+    assert "200000 INR remaining refundable balance" in res1.error.message
+
+    # 2. Partial refund leaves 40000 INR, selected item subtotal is 100000 INR -> partial refund review
+    c2, o2, item2, _p2 = _seed_order(
+        db_session,
+        delivered_days_ago=10,
+        paid_minor=100000,
+        refunded_minor=60000,
+        email="res.partial@example.com",
+        payment_ref="pay_res_partial_1",
+    )
+    inv2 = _make_investigation_result(c2.id, o2.id, request_text=req1)
+    llm2 = _FakeResolutionLLM(
+        {
+            "resolution_type": "return_rejection",
+            "proposed_action": "Reject refund request",
+            "explanation": "Proposed rejection.",
+            "supporting_facts": inv2.verified_facts,
+            "citation_chunk_ids": [101, 102],
+        }
+    )
+    agent2 = ResolutionAgent(
+        llm2,
+        eligibility_service=ReturnEligibilityService(repos),
+        refund_service=RefundCalculationService(repos),
+    )
+    res2 = await agent2.run(
+        ResolutionAgentRequest(
+            customer_request=req1,
+            investigation_result=inv2,
+            policy_result=pol1,
+            order_id=o2.id,
+            selected_refund_items=[RefundItemRequest(order_item_id=item2.id, quantity=1)],
+        ),
+        context=_ctx(c2.id),
+    )
+    assert res2.status == ResolutionStatus.REQUIRES_HUMAN_REVIEW
+    assert res2.error is not None
+    assert "partial refund review required" in res2.error.message
+    assert "40000 INR" in res2.error.message
+
+    # 3. Missing payment records -> fail safe, never treat as verified zero balance
+    c3 = Customer(name="No Pay", email="no.pay@example.com")
+    o3 = Order(
+        customer=c3,
+        status=OrderStatus.DELIVERED,
+        currency="INR",
+        total_amount_minor=50000,
+        delivered_at=datetime.now(UTC) - timedelta(days=5),
+    )
+    item3 = OrderItem(
+        order=o3,
+        product_id="SKU-NP",
+        product_name="Adapter",
+        quantity=1,
+        unit_price_minor=50000,
+    )
+    db_session.add_all([c3, o3, item3])
+    db_session.flush()
+    inv3 = _make_investigation_result(c3.id, o3.id, request_text=req1)
+    llm3 = _FakeResolutionLLM(
+        {
+            "resolution_type": "return_rejection",
+            "proposed_action": "Reject refund request",
+            "explanation": "Proposed rejection.",
+            "supporting_facts": inv3.verified_facts,
+            "citation_chunk_ids": [101, 102],
+        }
+    )
+    agent3 = ResolutionAgent(
+        llm3,
+        eligibility_service=ReturnEligibilityService(repos),
+        refund_service=RefundCalculationService(repos),
+    )
+    res3 = await agent3.run(
+        ResolutionAgentRequest(
+            customer_request=req1,
+            investigation_result=inv3,
+            policy_result=pol1,
+            order_id=o3.id,
+            selected_refund_items=[RefundItemRequest(order_item_id=item3.id, quantity=1)],
+        ),
+        context=_ctx(c3.id),
+    )
+    assert res3.status == ResolutionStatus.REQUIRES_HUMAN_REVIEW
+    assert any(r.reason_code == "no_payment_records" for r in res3.deterministic_validations)
+
+    # 4. Pure return rejection (no refund intent, no selected items, no POL-REF-001 ineligible)
+    req4 = "Please accept a return of my order."
+    inv4 = _make_investigation_result(c1.id, o1.id, request_text=req4)
+    pol4 = _make_policy_result(interpretation=PolicyEligibilityInterpretation.INELIGIBLE)
+    llm4 = _FakeResolutionLLM(
+        {
+            "resolution_type": "return_rejection",
+            "proposed_action": "Reject return request",
+            "explanation": "Proposed return rejection.",
+            "supporting_facts": inv4.verified_facts,
+            "citation_chunk_ids": [101],
+        }
+    )
+    agent4 = ResolutionAgent(
+        llm4,
+        eligibility_service=ReturnEligibilityService(repos),
+        refund_service=RefundCalculationService(repos),
+    )
+    res4 = await agent4.run(
+        ResolutionAgentRequest(
+            customer_request=req4,
+            investigation_result=inv4,
+            policy_result=pol4,
+            order_id=o1.id,
+        ),
+        context=_ctx(c1.id),
+    )
+    assert res4.status == ResolutionStatus.REQUIRES_HUMAN_REVIEW
+    assert res4.error is not None
+    assert "deterministic return-eligibility check found order" in res4.error.message
+    assert "eligible for return" in res4.error.message
+
+
+def test_policy_agent_ineligible_refund_omits_execution_approval_boilerplate() -> None:
+    from app.agents.policy_agent import PolicyAgent
+    from app.agents.policy_agent_schemas import RefundVerificationContext
+    from app.db.models.enums import PolicyCategory, PolicyStatus
+    from app.tools.schemas import PolicyEvidenceItem
+
+    ev = PolicyEvidenceItem(
+        chunk_id=542,
+        document_id=1,
+        policy_id="POL-REF-001",
+        title="Payment Verification and Refund Calculation Policy",
+        category=PolicyCategory.REFUND,
+        version="1.0.0",
+        section="3. Allocation & Approval",
+        chunk_index=0,
+        content="All refund proposals require explicit human approval before external payment execution.",
+        source_path="data/policies/refund_policy.md",
+        cosine_distance=0.1,
+        similarity_score=0.9,
+        effective_from=datetime(2026, 1, 1, tzinfo=UTC),
+        status=PolicyStatus.PUBLISHED,
+    )
+    rv = RefundVerificationContext(
+        order_id=20937,
+        payment_verified=True,
+        observed_payment_statuses=["refunded"],
+        total_remaining_refundable_minor=0,
+        currency="INR",
+        calculation_succeeded=False,
+        ineligible=True,
+        failure_reason=(
+            "Order has zero remaining refundable balance across captured or "
+            "partially refunded payments."
+        ),
+    )
+    assessment, _citations = PolicyAgent._build_deterministic_refund_assessment(
+        {ev.chunk_id: ev}, rv
+    )
+    assert assessment is not None
+    assert assessment.eligibility_interpretation == PolicyEligibilityInterpretation.INELIGIBLE
+    assert "Payment execution remains subject to explicit human approval." not in (
+        assessment.explanation
+    )
+
+
+@pytest.mark.anyio
+async def test_approval_request_node_clears_stale_escalation_reason(
+    db_session: Session,
+) -> None:
+    from app.services.audit_service import AuditService
+    from app.services.human_approval_service import HumanApprovalService
+    from app.services.risk_assessment_service import RiskAssessmentService
+    from app.workflows.nodes import SupportWorkflowNodes
+    from app.workflows.state import WorkflowStage, WorkflowStatus
+
+    customer, order, _item, _payment = _seed_order(
+        db_session, delivered_days_ago=12, paid_minor=75000, refunded_minor=75000
+    )
+    audit = AuditService(db_session)
+    approval_svc = HumanApprovalService(db_session, audit_service=audit)
+
+    pol = _make_mixed_return_refund_policy_result()
+    inv = _make_investigation_result(customer.id, order.id)
+    from app.agents.resolution_agent_schemas import (
+        ResolutionAgentResult,
+        ResolutionProposal,
+    )
+
+    res_result = ResolutionAgentResult(
+        customer_id=customer.id,
+        order_id=order.id,
+        status=ResolutionStatus.VALIDATED,
+        proposal=ResolutionProposal(
+            resolution_type=ResolutionType.RETURN_REJECTION,
+            proposed_action="Reject refund request",
+            explanation="Zero remaining refundable balance.",
+            applicable_policy_ids=["POL-REF-001", "POL-RET-001"],
+            applicable_policy_versions=["1.0.0"],
+            validation_status=ResolutionStatus.VALIDATED,
+            human_review_recommended=True,
+        ),
+        human_review_recommended=True,
+    )
+    risk = RiskAssessmentService().assess(res_result, policy_result=pol)
+    nodes = SupportWorkflowNodes(
+        investigation_agent=object(),  # type: ignore[arg-type]
+        policy_agent=object(),  # type: ignore[arg-type]
+        resolution_agent=object(),  # type: ignore[arg-type]
+        risk_service=RiskAssessmentService(),
+        approval_service=approval_svc,
+        audit_service=audit,
+    )
+    state = {
+        "thread_id": "wf_clear_stale_esc_reason",
+        "customer_id": customer.id,
+        "customer_request": inv.original_request,
+        "resolution_result": res_result.model_dump(mode="json"),
+        "risk_assessment": risk.model_dump(mode="json"),
+        "escalation_reason": "Stale reason from tentative resolution stage.",
+        "node_sequence": ["investigation_node", "policy_node", "resolution_node", "risk_assessment_node"],
+        "errors": [],
+    }
+    out = await nodes.approval_request_node(
+        state,  # type: ignore[arg-type]
+        config={"configurable": {"trusted_customer_context": _ctx(customer.id)}},
+    )
+    assert out["workflow_status"] == WorkflowStatus.AWAITING_APPROVAL.value
+    assert out["current_stage"] == WorkflowStage.AWAITING_APPROVAL.value
+    assert out["escalation_reason"] is None

@@ -1,6 +1,6 @@
 import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { Button, Card, ErrorState, Input } from "@/components";
 import { useAuth } from "@/features/auth/AuthContext";
 import { ApiClientError } from "@/lib/apiClient";
@@ -30,7 +30,6 @@ function resolvePostLoginPath(role: AccountRole, state: LocationState | null): s
 
 export function LoginPage() {
   const { account, isAuthenticated, isAuthenticating, login } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
   const locationState = (location.state as LocationState | null) ?? null;
 
@@ -77,12 +76,9 @@ export function LoginPage() {
 
     setSubmitError(null);
     try {
-      const verifiedAccount = await login({
+      await login({
         email: trimmedEmail,
         password,
-      });
-      navigate(resolvePostLoginPath(verifiedAccount.role, locationState), {
-        replace: true,
       });
     } catch (err) {
       if (err instanceof ApiClientError) {

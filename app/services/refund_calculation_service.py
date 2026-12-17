@@ -37,6 +37,11 @@ class RefundCalculationService(BaseService):
         )
         self._payment_service = payment_service or PaymentService(repositories)
 
+    @property
+    def payment_service(self) -> PaymentService:
+        """Expose the underlying read-only PaymentService for balance verification."""
+        return self._payment_service
+
     def propose_refund(
         self,
         customer_id: int,

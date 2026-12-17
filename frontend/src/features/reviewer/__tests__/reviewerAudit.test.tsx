@@ -140,10 +140,14 @@ describe("Reviewer Audit History UI", () => {
       ],
     };
 
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.endsWith("/api/v1/reviewer/workflows/thr_audit_1/audit")) {
         return jsonResponse(auditPayload, 200);
       }
@@ -202,10 +206,14 @@ describe("Reviewer Audit History UI", () => {
     };
 
     let failEmptyOnce = true;
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.endsWith("/api/v1/reviewer/workflows/thr_empty/audit")) {
         if (failEmptyOnce) {
           failEmptyOnce = false;
@@ -277,10 +285,14 @@ describe("Reviewer Audit History UI", () => {
       ],
     };
 
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.endsWith("/api/v1/reviewer/workflows/thr_rec_1/audit")) {
         return jsonResponse(auditPayload, 200);
       }

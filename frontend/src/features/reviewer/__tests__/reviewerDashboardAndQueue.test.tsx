@@ -149,10 +149,14 @@ describe("Reviewer Dashboard and Approval Queue", () => {
       }),
     ];
 
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.includes("/api/v1/reviewer/workflows") && url.includes("status=pending")) {
         return jsonResponse(
           { workflows: [sampleRecords[0]], limit: 5, offset: 0 },
@@ -204,10 +208,14 @@ describe("Reviewer Dashboard and Approval Queue", () => {
     );
 
     let failOnce = false;
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.includes("/api/v1/reviewer/workflows")) {
         if (failOnce) {
           failOnce = false;
@@ -289,6 +297,7 @@ describe("Reviewer Dashboard and Approval Queue", () => {
   it("blocks customer accounts from accessing reviewer routes", async () => {
     const custAccount = makeCustomerAccount();
     vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse({ detail: "Authentication required." }, 401))
       .mockResolvedValueOnce(
         jsonResponse({
           access_token: "token-cust-block",

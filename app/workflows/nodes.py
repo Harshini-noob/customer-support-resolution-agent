@@ -1205,6 +1205,7 @@ class SupportWorkflowNodes:
             "proposal_fingerprint": record.proposal_fingerprint,
             "current_stage": WorkflowStage.AWAITING_APPROVAL.value,
             "workflow_status": WorkflowStatus.AWAITING_APPROVAL.value,
+            "escalation_reason": None,
             "node_sequence": seq,
             "updated_at": _now_iso(),
         }

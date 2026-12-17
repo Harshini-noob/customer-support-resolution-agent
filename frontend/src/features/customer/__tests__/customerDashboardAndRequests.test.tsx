@@ -94,13 +94,15 @@ async function loginAsCustomer(
     account,
   };
 
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     if (url.endsWith("/api/v1/auth/login")) {
       return jsonResponse(loginPayload, 200);
     }
     if (url.endsWith("/api/v1/auth/me")) {
-      return jsonResponse(account, 200);
+      return new Headers(init?.headers).has("Authorization")
+        ? jsonResponse(account, 200)
+        : jsonResponse({ detail: "Authentication required." }, 401);
     }
     if (url.endsWith("/api/v1/customer/profile")) {
       return jsonResponse(profile, 200);
@@ -202,10 +204,14 @@ describe("Customer Dashboard and Requests List", () => {
     };
 
     let failWorkflows = true;
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.endsWith("/api/v1/customer/profile")) {
         return jsonResponse(
           {
@@ -281,10 +287,14 @@ describe("Customer Dashboard and Requests List", () => {
       },
     ];
 
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.endsWith("/api/v1/customer/profile")) {
         return jsonResponse(
           {

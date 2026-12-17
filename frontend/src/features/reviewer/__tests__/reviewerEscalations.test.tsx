@@ -194,13 +194,15 @@ describe("Reviewer Escalation Inbox UI", () => {
       }),
     ];
 
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.includes("/api/v1/auth/login")) {
         return jsonResponse(loginPayload);
       }
       if (url.includes("/api/v1/auth/me")) {
-        return jsonResponse(account);
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account)
+          : jsonResponse({ detail: "Authentication required." }, 401);
       }
       if (url.includes("/api/v1/reviewer/workflows")) {
         return jsonResponse({ workflows: [], limit: 50, offset: 0 });
@@ -277,10 +279,14 @@ describe("Reviewer Escalation Inbox UI", () => {
     let mode: "error" | "empty" = "error";
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         if (url.includes("/api/v1/auth/login")) return jsonResponse(loginPayload);
-        if (url.includes("/api/v1/auth/me")) return jsonResponse(account);
+        if (url.includes("/api/v1/auth/me")) {
+          return new Headers(init?.headers).has("Authorization")
+            ? jsonResponse(account)
+            : jsonResponse({ detail: "Authentication required." }, 401);
+        }
         if (url.includes("/api/v1/reviewer/workflows")) {
           return jsonResponse({ workflows: [], limit: 50, offset: 0 });
         }
@@ -326,7 +332,11 @@ describe("Reviewer Escalation Inbox UI", () => {
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         if (url.includes("/api/v1/auth/login")) return jsonResponse(loginPayload);
-        if (url.includes("/api/v1/auth/me")) return jsonResponse(account);
+        if (url.includes("/api/v1/auth/me")) {
+          return new Headers(init?.headers).has("Authorization")
+            ? jsonResponse(account)
+            : jsonResponse({ detail: "Authentication required." }, 401);
+        }
         if (url.includes("/api/v1/reviewer/workflows")) {
           return jsonResponse({ workflows: [], limit: 50, offset: 0 });
         }
@@ -446,7 +456,11 @@ describe("Reviewer Escalation Inbox UI", () => {
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         if (url.includes("/api/v1/auth/login")) return jsonResponse(loginPayload);
-        if (url.includes("/api/v1/auth/me")) return jsonResponse(account);
+        if (url.includes("/api/v1/auth/me")) {
+          return new Headers(init?.headers).has("Authorization")
+            ? jsonResponse(account)
+            : jsonResponse({ detail: "Authentication required." }, 401);
+        }
         if (url.includes("/api/v1/reviewer/workflows")) {
           return jsonResponse({ workflows: [], limit: 50, offset: 0 });
         }
@@ -525,10 +539,14 @@ describe("Reviewer Escalation Inbox UI", () => {
 
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         if (url.includes("/api/v1/auth/login")) return jsonResponse(loginPayload);
-        if (url.includes("/api/v1/auth/me")) return jsonResponse(custAccount);
+        if (url.includes("/api/v1/auth/me")) {
+          return new Headers(init?.headers).has("Authorization")
+            ? jsonResponse(custAccount)
+            : jsonResponse({ detail: "Authentication required." }, 401);
+        }
         return jsonResponse({}, 404);
       }),
     );
@@ -553,10 +571,14 @@ describe("Reviewer Escalation Inbox UI", () => {
 
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         if (url.includes("/api/v1/auth/login")) return jsonResponse(loginPayload);
-        if (url.includes("/api/v1/auth/me")) return jsonResponse(account);
+        if (url.includes("/api/v1/auth/me")) {
+          return new Headers(init?.headers).has("Authorization")
+            ? jsonResponse(account)
+            : jsonResponse({ detail: "Authentication required." }, 401);
+        }
         if (url.includes("/api/v1/reviewer/workflows")) {
           return jsonResponse({ workflows: [], limit: 50, offset: 0 });
         }

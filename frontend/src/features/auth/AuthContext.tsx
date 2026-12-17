@@ -38,33 +38,59 @@ export interface AuthProviderProps {
 
 export function AuthProvider({ children }: AuthProviderProps) {
   const queryClient = useQueryClient();
-  // Access token is kept strictly in memory (never localStorage/sessionStorage/cookies).
+  // Access token stays in memory when returned by login; browser refreshes restore
+  // the session via the server-set HttpOnly cookie (never localStorage/sessionStorage).
   const accessTokenRef = useRef<string | null>(null);
+  const accountRef = useRef<AuthenticatedAccount | null>(null);
   const [account, setAccount] = useState<AuthenticatedAccount | null>(null);
   const [isInitializing, setIsInitializing] = useState<boolean>(true);
   const [isAuthenticating, setIsAuthenticating] = useState<boolean>(false);
 
+  const setAccountState = useCallback((nextAccount: AuthenticatedAccount | null) => {
+    accountRef.current = nextAccount;
+    setAccount(nextAccount);
+  }, []);
+
   const clearSession = useCallback(() => {
     accessTokenRef.current = null;
-    setAccount(null);
+    setAccountState(null);
     queryClient.clear();
-  }, [queryClient]);
+  }, [queryClient, setAccountState]);
 
   useEffect(() => {
+    let cancelled = false;
     apiClient.setTokenProvider(() => accessTokenRef.current);
     apiClient.setUnauthorizedHandler(() => {
-      // Only clear if we currently hold a session to avoid redundant state churn.
-      if (accessTokenRef.current !== null) {
+      // Clear active sessions (both bearer-backed and cookie-restored) on 401.
+      if (accessTokenRef.current !== null || accountRef.current !== null) {
         clearSession();
       }
     });
-    setIsInitializing(false);
+
+    void authApi
+      .getMe({ suppressAuthHandlers: true })
+      .then((verifiedAccount) => {
+        if (cancelled) return;
+        // Avoid overwriting a session started manually while bootstrap was in flight.
+        if (accountRef.current === null && verifiedAccount) {
+          setAccountState(verifiedAccount);
+        }
+      })
+      .catch(() => {
+        // Expected 401 when no valid session cookie is present.
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsInitializing(false);
+        }
+      });
 
     return () => {
+      cancelled = true;
       apiClient.setTokenProvider(() => null);
       apiClient.setUnauthorizedHandler(undefined);
     };
-  }, [clearSession]);
+  }, [clearSession, setAccountState]);
 
   const login = useCallback(
     async (credentials: LoginRequest): Promise<AuthenticatedAccount> => {
@@ -76,21 +102,22 @@ export function AuthProvider({ children }: AuthProviderProps) {
         accessTokenRef.current = loginResponse.access_token;
 
         const verifiedAccount = await authApi.getMe();
-        setAccount(verifiedAccount);
+        setAccountState(verifiedAccount);
         return verifiedAccount;
       } catch (err) {
         accessTokenRef.current = null;
-        setAccount(null);
+        setAccountState(null);
         queryClient.clear();
         throw err;
       } finally {
         setIsAuthenticating(false);
       }
     },
-    [queryClient],
+    [queryClient, setAccountState],
   );
 
   const logout = useCallback(() => {
+    void authApi.logout().catch(() => undefined);
     clearSession();
   }, [clearSession]);
 
@@ -98,7 +125,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     () => ({
       account,
       role: account?.role ?? null,
-      isAuthenticated: account !== null && accessTokenRef.current !== null,
+      isAuthenticated: account !== null,
       isInitializing,
       isAuthenticating,
       login,

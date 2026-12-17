@@ -99,7 +99,10 @@ _SYSTEM_PROMPT = (
     "VERIFIED POLICY CITATIONS.\n"
     "3. Never invent order IDs, amounts, policy IDs, or facts.\n"
     "4. Never approve or execute a refund, return, replacement, or cancellation.\n"
-    "5. Choose only from the PERMITTED RESOLUTION TYPES listed in the prompt."
+    "5. Choose only from the PERMITTED RESOLUTION TYPES listed in the prompt.\n"
+    "6. Clearly distinguish return-window eligibility (POL-RET-001) from refundable payment "
+    "balance (POL-REF-001); never state that payment execution requires approval when proposing "
+    "a rejection."
 )
 
 
@@ -425,17 +428,177 @@ class ResolutionAgent:
                     customer_id, order_id
                 )
                 passed = not elig.eligible
+                if passed:
+                    records.append(
+                        DeterministicValidationRecord(
+                            validator_name="ReturnEligibilityService",
+                            passed=True,
+                            reason_code=elig.reason_code.value,
+                            message=elig.explanation,
+                            eligibility_result=elig,
+                        )
+                    )
+                    return ResolutionStatus.VALIDATED, records, None, None, False, None
+
+                is_refund_rejection = (
+                    bool(_EXPLICIT_REFUND_INTENT_RE.search(request.customer_request))
+                    or bool(request.selected_refund_items)
+                    or any(
+                        a.applicable
+                        and a.policy_id == "POL-REF-001"
+                        and a.eligibility_interpretation
+                        == PolicyEligibilityInterpretation.INELIGIBLE
+                        for a in request.policy_result.assessments
+                    )
+                )
+                if is_refund_rejection and self._refund_service is not None:
+                    verification = self._refund_service.payment_service.get_payment_verification(
+                        customer_id, order_id
+                    )
+                    if not verification.payments:
+                        records.append(
+                            DeterministicValidationRecord(
+                                validator_name="ReturnEligibilityService",
+                                passed=False,
+                                reason_code=elig.reason_code.value,
+                                message=elig.explanation,
+                                eligibility_result=elig,
+                            )
+                        )
+                        records.append(
+                            DeterministicValidationRecord(
+                                validator_name="PaymentService",
+                                passed=False,
+                                reason_code="no_payment_records",
+                                message=(
+                                    f"No payment records found for order {order_id} "
+                                    "to verify remaining refundable balance."
+                                ),
+                            )
+                        )
+                        return (
+                            ResolutionStatus.REQUIRES_HUMAN_REVIEW,
+                            records,
+                            None,
+                            None,
+                            True,
+                            ResolutionAgentError(
+                                code=ResolutionErrorCode.DETERMINISTIC_VALIDATION_FAILED,
+                                message=(
+                                    f"Order {order_id} is eligible for return "
+                                    f"({elig.days_since_delivery}/{elig.return_window_days} calendar days "
+                                    "since delivery, no active/completed return), but no payment records "
+                                    "were found to verify remaining refundable balance."
+                                ),
+                            ),
+                        )
+                    if verification.total_remaining_refundable_minor <= 0:
+                        records.append(
+                            DeterministicValidationRecord(
+                                validator_name="ReturnEligibilityService",
+                                passed=True,
+                                reason_code=elig.reason_code.value,
+                                message=(
+                                    f"Order {order_id} is within the {elig.return_window_days}-day "
+                                    f"return window ({elig.days_since_delivery} calendar days since "
+                                    "delivery) with no active or completed return; refund eligibility "
+                                    "is evaluated separately by PaymentService."
+                                ),
+                                eligibility_result=elig,
+                            )
+                        )
+                        records.append(
+                            DeterministicValidationRecord(
+                                validator_name="PaymentService",
+                                passed=True,
+                                reason_code="no_remaining_refundable_balance",
+                                message=(
+                                    f"Order {order_id} has 0 {verification.currency} remaining "
+                                    f"refundable balance (captured={verification.total_captured_minor}, "
+                                    f"refunded={verification.total_refunded_minor})."
+                                ),
+                            )
+                        )
+                        return (
+                            ResolutionStatus.VALIDATED,
+                            records,
+                            None,
+                            None,
+                            True,
+                            None,
+                        )
+
+                    # Positive remaining balance exists alongside return eligibility.
+                    records.append(
+                        DeterministicValidationRecord(
+                            validator_name="ReturnEligibilityService",
+                            passed=False,
+                            reason_code=elig.reason_code.value,
+                            message=elig.explanation,
+                            eligibility_result=elig,
+                        )
+                    )
+                    records.append(
+                        DeterministicValidationRecord(
+                            validator_name="PaymentService",
+                            passed=False,
+                            reason_code="refundable_balance_available",
+                            message=(
+                                f"Order {order_id} has {verification.total_remaining_refundable_minor} "
+                                f"{verification.currency} remaining refundable balance "
+                                f"(captured={verification.total_captured_minor}, "
+                                f"refunded={verification.total_refunded_minor})."
+                            ),
+                        )
+                    )
+                    exceeds_balance = False
+                    if request.selected_refund_items:
+                        try:
+                            self._refund_service.propose_refund(
+                                customer_id, order_id, request.selected_refund_items
+                            )
+                        except BusinessRuleViolationError as exc:
+                            if "exceeds remaining refundable balance" in str(exc).lower():
+                                exceeds_balance = True
+                        except (ValidationError, ResourceNotFoundError):
+                            exceeds_balance = False
+                    if exceeds_balance:
+                        err_msg = (
+                            f"Refund rejection proposed, but order {order_id} is eligible for return "
+                            f"({elig.days_since_delivery}/{elig.return_window_days} calendar days "
+                            f"since delivery) and still has {verification.total_remaining_refundable_minor} "
+                            f"{verification.currency} remaining refundable balance (requested amount "
+                            "exceeds remaining balance; partial refund review required)."
+                        )
+                    else:
+                        err_msg = (
+                            f"Rejection proposed, but deterministic checks found order {order_id} "
+                            f"eligible for return ({elig.days_since_delivery}/{elig.return_window_days} "
+                            "calendar days since delivery, no active/completed return) with "
+                            f"{verification.total_remaining_refundable_minor} {verification.currency} "
+                            "remaining refundable balance."
+                        )
+                    return (
+                        ResolutionStatus.REQUIRES_HUMAN_REVIEW,
+                        records,
+                        None,
+                        None,
+                        True,
+                        ResolutionAgentError(
+                            code=ResolutionErrorCode.DETERMINISTIC_VALIDATION_FAILED,
+                            message=err_msg,
+                        ),
+                    )
+
                 records.append(
                     DeterministicValidationRecord(
                         validator_name="ReturnEligibilityService",
-                        passed=passed,
+                        passed=False,
                         reason_code=elig.reason_code.value,
                         message=elig.explanation,
                         eligibility_result=elig,
                     )
                 )
-                if passed:
-                    return ResolutionStatus.VALIDATED, records, None, None, False, None
                 return (
                     ResolutionStatus.REQUIRES_HUMAN_REVIEW,
                     records,
@@ -444,10 +607,15 @@ class ResolutionAgent:
                     True,
                     ResolutionAgentError(
                         code=ResolutionErrorCode.DETERMINISTIC_VALIDATION_FAILED,
-                        message="ReturnRejection proposed, but deterministic check found order eligible.",
+                        message=(
+                            f"ReturnRejection proposed, but deterministic return-eligibility check "
+                            f"found order {order_id} eligible for return "
+                            f"({elig.days_since_delivery}/{elig.return_window_days} calendar days "
+                            "since delivery, no active/completed return)."
+                        ),
                     ),
                 )
-            except (ResourceNotFoundError, ValidationError) as exc:
+            except (BusinessRuleViolationError, ResourceNotFoundError, ValidationError) as exc:
                 return (
                     ResolutionStatus.REJECTED,
                     records,

@@ -130,10 +130,14 @@ describe("Customer Workflow Detail and Progress Page", () => {
       escalation_reason: null,
     };
 
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.endsWith("/api/v1/customer/workflows/thr_awaiting_1")) {
         return jsonResponse(detailPayload, 200);
       }
@@ -187,10 +191,14 @@ describe("Customer Workflow Detail and Progress Page", () => {
       account,
     };
 
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.endsWith("/api/v1/customer/workflows/thr_forbidden")) {
         return jsonResponse({ detail: "Ownership denied" }, 403);
       }
@@ -276,7 +284,11 @@ describe("Customer Workflow Detail and Progress Page", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (
         url.endsWith("/api/v1/customer/workflows/thr_needs_info/respond") &&
         init?.method === "POST"
@@ -523,10 +535,14 @@ describe("Customer Workflow Detail and Progress Page", () => {
       escalation_reason: "Please share your order ID so we can verify eligibility.",
     };
 
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
       if (url.endsWith("/api/v1/auth/login")) return jsonResponse(loginPayload, 200);
-      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(account, 200);
+      if (url.endsWith("/api/v1/auth/me")) {
+        return new Headers(init?.headers).has("Authorization")
+          ? jsonResponse(account, 200)
+          : jsonResponse({ detail: "Authentication required." }, 401);
+      }
       if (url.endsWith("/api/v1/customer/workflows")) return jsonResponse({ items: [], total: 0 }, 200);
       if (url.endsWith("/api/v1/customer/workflows/thr_esc_reg_1")) {
         return jsonResponse(escalatedDetail, 200);
