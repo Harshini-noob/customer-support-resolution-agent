@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from sqlalchemy import func, select
+
+from app.db.models.refunded_order_item import RefundedOrderItem
 from app.schemas.refund import (
     PaymentAllocationItem,
     RefundItemDetail,
@@ -87,6 +90,17 @@ class RefundCalculationService(BaseService):
             raise BusinessRuleViolationError(eligibility.explanation)
 
         items_by_id = {item.id: item for item in order.items}
+        refunded_qty_rows = self._repositories.session.execute(
+            select(
+                RefundedOrderItem.order_item_id,
+                func.coalesce(func.sum(RefundedOrderItem.quantity), 0),
+            )
+            .where(RefundedOrderItem.order_id == order.id)
+            .group_by(RefundedOrderItem.order_item_id)
+        ).all()
+        refunded_qty_by_item = {
+            int(item_id): int(qty) for item_id, qty in refunded_qty_rows
+        }
         item_details: list[RefundItemDetail] = []
         item_subtotal_minor = 0
 
@@ -100,6 +114,19 @@ class RefundCalculationService(BaseService):
                 raise ValidationError(
                     f"Requested quantity ({req.quantity}) exceeds purchased quantity "
                     f"({order_item.quantity}) for order item {order_item.id}."
+                )
+            already_refunded = refunded_qty_by_item.get(order_item.id, 0)
+            remaining_qty = max(0, order_item.quantity - already_refunded)
+            if remaining_qty <= 0:
+                raise BusinessRuleViolationError(
+                    f"Order item {order_item.id} ({order_item.product_name}) has no remaining "
+                    f"refundable quantity (already refunded {already_refunded}/{order_item.quantity})."
+                )
+            if req.quantity > remaining_qty:
+                raise BusinessRuleViolationError(
+                    f"Requested quantity ({req.quantity}) exceeds remaining refundable quantity "
+                    f"({remaining_qty}) for order item {order_item.id} ({order_item.product_name}; "
+                    f"already refunded {already_refunded}/{order_item.quantity})."
                 )
 
             subtotal_minor = req.quantity * order_item.unit_price_minor

@@ -20,7 +20,9 @@ from app.agents.resolution_agent import ResolutionAgent
 from app.agents.resolution_agent_schemas import ResolutionAgentResult
 from app.agents.schemas import InvestigationAgentResult
 from app.core.config import settings
-from app.db.models.enums import ApprovalStatus
+from app.db.models.approval_request import ApprovalRequest
+from app.db.models.enums import ApprovalStatus, PolicyCategory, ResolutionType
+from sqlalchemy import select
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -351,6 +353,52 @@ class SupportWorkflowService:
                 },
             )
 
+    async def _ensure_no_pending_duplicate_refund_workflow(
+        self,
+        *,
+        customer_id: int,
+        request: WorkflowStartRequest,
+    ) -> None:
+        """Prevent duplicate pending refund requests for the same customer order."""
+        if request.order_id is None or self._approval_service is None:
+            return
+        is_refund_request = bool(request.selected_refund_items) or (
+            PolicyCategory.REFUND in request.requested_policy_categories
+        )
+        if not is_refund_request:
+            return
+
+        pending_wf_ids = list(
+            self._approval_service.session.scalars(
+                select(ApprovalRequest.workflow_id)
+                .where(
+                    ApprovalRequest.customer_id == customer_id,
+                    ApprovalRequest.status == ApprovalStatus.PENDING,
+                    ApprovalRequest.resolution_type == ResolutionType.REFUND.value,
+                )
+                .limit(50)
+            ).all()
+        )
+        seen: set[str] = set()
+        for wf_id in pending_wf_ids:
+            if wf_id in seen:
+                continue
+            seen.add(wf_id)
+            snap = await self._graph.aget_state({"configurable": {"thread_id": wf_id}})
+            if not snap or not snap.values:
+                continue
+            if (
+                snap.values.get("customer_id") == customer_id
+                and snap.values.get("order_id") == request.order_id
+                and snap.values.get("workflow_status") == WorkflowStatus.AWAITING_APPROVAL.value
+            ):
+                ref = self._resolve_reference(wf_id) or "existing pending request"
+                raise BusinessRuleViolationError(
+                    f"Order #{request.order_id} already has a pending refund request awaiting "
+                    f"human review ({ref}). Please wait for that request to finish before "
+                    "submitting another."
+                )
+
     def _resolve_reference(
         self,
         thread_id: str,
@@ -473,6 +521,11 @@ class SupportWorkflowService:
             raise ValidationError(
                 f"Workflow thread '{resolved_thread_id}' already exists; use resume_workflow."
             )
+
+        await self._ensure_no_pending_duplicate_refund_workflow(
+            customer_id=verified_ctx.customer_id,
+            request=request,
+        )
 
         now = datetime.now(UTC).isoformat()
         workflow_reference = self._resolve_reference(

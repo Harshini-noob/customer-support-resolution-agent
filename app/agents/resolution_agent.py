@@ -528,6 +528,57 @@ class ResolutionAgent:
                             None,
                         )
 
+                    # Check whether selected items themselves are already fully refunded
+                    # (multi-item order where another item still has payment balance left).
+                    item_already_refunded_msg: str | None = None
+                    exceeds_balance = False
+                    if request.selected_refund_items:
+                        try:
+                            self._refund_service.propose_refund(
+                                customer_id, order_id, request.selected_refund_items
+                            )
+                        except BusinessRuleViolationError as exc:
+                            exc_text = str(exc)
+                            lower_exc = exc_text.lower()
+                            if "no remaining refundable quantity" in lower_exc:
+                                item_already_refunded_msg = exc_text
+                            elif "exceeds remaining refundable balance" in lower_exc:
+                                exceeds_balance = True
+                        except (ValidationError, ResourceNotFoundError):
+                            exceeds_balance = False
+
+                    if item_already_refunded_msg is not None:
+                        records.append(
+                            DeterministicValidationRecord(
+                                validator_name="ReturnEligibilityService",
+                                passed=True,
+                                reason_code=elig.reason_code.value,
+                                message=(
+                                    f"Order {order_id} is within the {elig.return_window_days}-day "
+                                    f"return window ({elig.days_since_delivery} calendar days since "
+                                    "delivery); item-level refund eligibility is evaluated separately "
+                                    "by RefundCalculationService."
+                                ),
+                                eligibility_result=elig,
+                            )
+                        )
+                        records.append(
+                            DeterministicValidationRecord(
+                                validator_name="RefundCalculationService",
+                                passed=True,
+                                reason_code="item_already_refunded",
+                                message=item_already_refunded_msg,
+                            )
+                        )
+                        return (
+                            ResolutionStatus.VALIDATED,
+                            records,
+                            None,
+                            None,
+                            True,
+                            None,
+                        )
+
                     # Positive remaining balance exists alongside return eligibility.
                     records.append(
                         DeterministicValidationRecord(
@@ -551,17 +602,6 @@ class ResolutionAgent:
                             ),
                         )
                     )
-                    exceeds_balance = False
-                    if request.selected_refund_items:
-                        try:
-                            self._refund_service.propose_refund(
-                                customer_id, order_id, request.selected_refund_items
-                            )
-                        except BusinessRuleViolationError as exc:
-                            if "exceeds remaining refundable balance" in str(exc).lower():
-                                exceeds_balance = True
-                        except (ValidationError, ResourceNotFoundError):
-                            exceeds_balance = False
                     if exceeds_balance:
                         err_msg = (
                             f"Refund rejection proposed, but order {order_id} is eligible for return "

@@ -171,6 +171,22 @@ class OutcomeVerificationResult(BaseModel):
     verified_at: datetime
 
 
+class RefundAllocationExecutionItem(BaseModel):
+    """Execution outcome for a single FIFO payment allocation leg."""
+
+    model_config = ConfigDict(frozen=True)
+
+    payment_id: int
+    provider_reference: str | None = None
+    idempotency_key: str
+    amount_minor: int
+    currency: str
+    verification_status: VerificationOutcomeStatus
+    executed: bool
+    idempotent_replay: bool = False
+    message: str
+
+
 class SafeExecutionResult(BaseModel):
     """Result of a safe, idempotent, authorized execution attempt."""
 
@@ -186,6 +202,7 @@ class SafeExecutionResult(BaseModel):
     currency: str | None = None
     idempotent_replay: bool = False
     message: str
+    allocations: list[RefundAllocationExecutionItem] = Field(default_factory=list)
 
 
 class AuditEventRecord(BaseModel):

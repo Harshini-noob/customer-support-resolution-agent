@@ -138,10 +138,12 @@ def test_escalation_case_metadata_indexes_migration_and_existing_models(
         for fk in fks
     )
 
-    # 2. Verify Alembic migration chain (down_revision = f3b8c9d2e1a4)
+    # 2. Verify Alembic migration chain (a7c4e9b1d2f6 -> b8e2f4a6c9d1 head)
     script = ScriptDirectory.from_config(Config("alembic.ini"))
     head = script.get_current_head()
-    assert head == "a7c4e9b1d2f6"
+    assert head == "b8e2f4a6c9d1"
+    head_rev = script.get_revision(head)
+    assert head_rev is not None and head_rev.down_revision == "a7c4e9b1d2f6"
     rev = script.get_revision("a7c4e9b1d2f6")
     assert rev is not None and rev.down_revision == "f3b8c9d2e1a4"
 

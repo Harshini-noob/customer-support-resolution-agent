@@ -328,16 +328,21 @@ def reviewer_env(db_session: Session):
         app.dependency_overrides.pop(get_support_workflow_service, None)
 
 
-async def _start_pending_workflow(env: dict) -> str:
+async def _start_pending_workflow(
+    env: dict, *, order_id: int | None = None, item_id: int | None = None
+) -> str:
     ctx = create_trusted_customer_context(
         env["customer"].id, auth_source="test_setup", authenticated=True
     )
     res = await env["wf_service"].start_workflow(
         WorkflowStartRequest(
             customer_request="Please refund my laptop order.",
-            order_id=env["order"].id,
+            order_id=env["order"].id if order_id is None else order_id,
             selected_refund_items=[
-                RefundItemRequest(order_item_id=env["item"].id, quantity=1)
+                RefundItemRequest(
+                    order_item_id=env["item"].id if item_id is None else item_id,
+                    quantity=1,
+                )
             ],
         ),
         context=ctx,
@@ -535,8 +540,28 @@ async def test_cross_workflow_approval_and_tampered_proposal_rejected(
     rev1_headers = {"Authorization": f"Bearer {reviewer_env['token_rev1']}"}
     wf_service: SupportWorkflowService = reviewer_env["wf_service"]
 
+    db: Session = reviewer_env["db"]
+    order_b = Order(
+        customer_id=reviewer_env["customer"].id,
+        status=OrderStatus.DELIVERED,
+        currency="INR",
+        total_amount_minor=150000,
+        delivered_at=datetime.now(UTC) - timedelta(days=5),
+    )
+    item_b = OrderItem(
+        order=order_b,
+        product_id="SKU-CROSS-B",
+        product_name="Dock",
+        quantity=1,
+        unit_price_minor=150000,
+    )
+    db.add_all([order_b, item_b])
+    db.flush()
+
     thread_a = await _start_pending_workflow(reviewer_env)
-    thread_b = await _start_pending_workflow(reviewer_env)
+    thread_b = await _start_pending_workflow(
+        reviewer_env, order_id=order_b.id, item_id=item_b.id
+    )
 
     # 1. Cross-workflow approval association: swap thread_a's approval_id onto thread_b
     state_a = await wf_service._graph.aget_state({"configurable": {"thread_id": thread_a}})

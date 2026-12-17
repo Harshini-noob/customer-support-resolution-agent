@@ -248,16 +248,25 @@ def api_env(isolated_db_session: Session):
         app.dependency_overrides.pop(get_support_workflow_service, None)
 
 
-async def _start_pending(env: dict, *, thread_id: str | None = None) -> tuple[str, str]:
+async def _start_pending(
+    env: dict,
+    *,
+    thread_id: str | None = None,
+    order_id: int | None = None,
+    item_id: int | None = None,
+) -> tuple[str, str]:
     ctx = create_trusted_customer_context(
         env["customer"].id, auth_source="test_setup", authenticated=True
     )
     res = await env["wf_holder"]["wf"].start_workflow(
         WorkflowStartRequest(
             customer_request="Please refund my order.",
-            order_id=env["order"].id,
+            order_id=env["order"].id if order_id is None else order_id,
             selected_refund_items=[
-                RefundItemRequest(order_item_id=env["item"].id, quantity=1)
+                RefundItemRequest(
+                    order_item_id=env["item"].id if item_id is None else item_id,
+                    quantity=1,
+                )
             ],
         ),
         context=ctx,
@@ -421,8 +430,27 @@ async def test_workflow_detail_scopes_approval_lookup_and_handles_missing_checkp
     wf: SupportWorkflowService = api_env["wf_holder"]["wf"]
     headers = {"Authorization": f"Bearer {api_env['token_rev']}"}
 
+    order_b = Order(
+        customer_id=api_env["customer"].id,
+        status=OrderStatus.DELIVERED,
+        currency="INR",
+        total_amount_minor=150000,
+        delivered_at=datetime.now(UTC) - timedelta(days=5),
+    )
+    item_b = OrderItem(
+        order=order_b,
+        product_id="SKU-SCOPE-B",
+        product_name="Dock",
+        quantity=1,
+        unit_price_minor=150000,
+    )
+    db.add_all([order_b, item_b])
+    db.flush()
+
     thread_a, apr_a_id = await _start_pending(api_env)
-    thread_b, apr_b_id = await _start_pending(api_env)
+    thread_b, apr_b_id = await _start_pending(
+        api_env, order_id=order_b.id, item_id=item_b.id
+    )
 
     apr_b = db.scalar(select(ApprovalRequest).where(ApprovalRequest.approval_id == apr_b_id))
     assert apr_b is not None

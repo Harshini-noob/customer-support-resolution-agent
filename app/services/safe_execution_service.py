@@ -28,7 +28,11 @@ from app.integrations.schemas import (
 )
 from app.observability import get_metrics, mark_span_error, start_span
 from app.schemas.refund import RefundItemRequest
-from app.schemas.risk_approval import SafeExecutionResult, VerificationOutcomeStatus
+from app.schemas.risk_approval import (
+    RefundAllocationExecutionItem,
+    SafeExecutionResult,
+    VerificationOutcomeStatus,
+)
 from app.services.audit_service import AuditService
 from app.services.exceptions import BusinessRuleViolationError, OwnershipError, ServiceError
 from app.services.human_approval_service import compute_proposal_fingerprint
@@ -141,146 +145,255 @@ class SafeExecutionService:
         if not recalc.payment_allocation:
             raise BusinessRuleViolationError("No payment allocation available for refund.")
 
+        allocated_total = sum(a.allocated_refund_minor for a in recalc.payment_allocation)
+        if allocated_total != recalc.proposed_refund_minor:
+            raise BusinessRuleViolationError(
+                "FIFO payment allocations do not sum to the proposed refund amount."
+            )
+
         # Consume one-time authorization before calling external gateway
         authorization.consume()
 
-        idem_key = self._derive_idempotency_key(
+        base_idem_key = self._derive_idempotency_key(
             workflow_id, ResolutionType.REFUND, expected_fp
         )
-        primary_alloc = recalc.payment_allocation[0]
         gw_auth = create_integration_authorization(
             authorized_by="safe_execution_service",
             authorization_reference=authorization.approval_id or f"auto:{workflow_id}",
             authorized=True,
         )
 
-        self._record_audit(
-            workflow_id=workflow_id,
-            customer_id=customer_id,
-            event_type="execution_attempted",
-            proposal_fingerprint=expected_fp,
-            metadata={
-                "action_type": ResolutionType.REFUND.value,
-                "amount_minor": recalc.proposed_refund_minor,
-                "currency": recalc.currency,
-                "idempotency_key_hash": self._hash_key(idem_key),
-                "approval_id": authorization.approval_id,
-            },
-        )
+        is_split = len(recalc.payment_allocation) > 1
+        allocation_results: list[RefundAllocationExecutionItem] = []
 
-        with start_span(
-            "payment.execute",
-            attributes={
-                "execution.action_type": ResolutionType.REFUND.value,
-                "execution.amount_minor": recalc.proposed_refund_minor,
-                "execution.currency": recalc.currency,
-            },
-        ) as pay_span:
-            try:
-                res = self._payment_gateway.execute_authorized_refund(
-                    gw_auth,
-                    RefundExecutionRequest(
-                        payment_reference=primary_alloc.provider_reference,
-                        amount_minor=recalc.proposed_refund_minor,
-                        currency=recalc.currency,
-                        idempotency_key=idem_key,
-                    ),
-                )
-            except (IntegrationTimeoutError, ProviderUnavailableError) as exc:
-                get_metrics().record_payment_execution("unknown")
-                mark_span_error(
-                    pay_span,
-                    code=exc.error_code,
-                    message="Provider timed out or unavailable; outcome is unknown.",
-                    error_type=exc.__class__.__name__,
-                )
-                self._record_audit(
-                    workflow_id=workflow_id,
-                    customer_id=customer_id,
-                    event_type="execution_uncertain",
-                    proposal_fingerprint=expected_fp,
-                    metadata={"error_code": exc.error_code},
-                    ignore_failure=True,
-                )
-                return SafeExecutionResult(
-                    executed=False,
-                    verification_status=VerificationOutcomeStatus.UNKNOWN,
-                    action_type=ResolutionType.REFUND,
-                    idempotency_key=idem_key,
-                    amount_minor=recalc.proposed_refund_minor,
-                    currency=recalc.currency,
-                    message="Provider timed out or unavailable; outcome is unknown and requires verification.",
-                )
-            except IdempotencyConflictError as exc:
-                get_metrics().record_payment_execution("conflict")
-                mark_span_error(
-                    pay_span,
-                    code=exc.error_code,
-                    message=exc.message,
-                    error_type=exc.__class__.__name__,
-                )
-                self._record_audit(
-                    workflow_id=workflow_id,
-                    customer_id=customer_id,
-                    event_type="execution_conflict",
-                    proposal_fingerprint=expected_fp,
-                    metadata={"error_code": exc.error_code},
-                    ignore_failure=True,
-                )
-                return SafeExecutionResult(
-                    executed=False,
-                    verification_status=VerificationOutcomeStatus.FAILED,
-                    action_type=ResolutionType.REFUND,
-                    idempotency_key=idem_key,
-                    message=exc.message,
-                )
+        for alloc in recalc.payment_allocation:
+            leg_idem_key = (
+                f"{base_idem_key}:p{alloc.payment_id}" if is_split else base_idem_key
+            )
+            self._record_audit(
+                workflow_id=workflow_id,
+                customer_id=customer_id,
+                event_type="execution_attempted",
+                proposal_fingerprint=expected_fp,
+                metadata={
+                    "action_type": ResolutionType.REFUND.value,
+                    "payment_id": alloc.payment_id,
+                    "amount_minor": alloc.allocated_refund_minor,
+                    "currency": alloc.currency,
+                    "idempotency_key_hash": self._hash_key(leg_idem_key),
+                    "approval_id": authorization.approval_id,
+                    "split_leg": is_split,
+                },
+            )
 
-            pay_span.set_attribute("execution.outcome", res.outcome.value)
-            pay_span.set_attribute("execution.idempotent_replay", res.idempotent_replay)
-            get_metrics().record_payment_execution(res.outcome.value)
-            if res.outcome == ExecutionOutcome.REJECTED:
-                mark_span_error(
-                    pay_span,
-                    code="provider_rejected",
-                    message="Provider rejected refund execution.",
-                )
+            with start_span(
+                "payment.execute",
+                attributes={
+                    "execution.action_type": ResolutionType.REFUND.value,
+                    "execution.amount_minor": alloc.allocated_refund_minor,
+                    "execution.currency": alloc.currency,
+                    "execution.payment_id": alloc.payment_id,
+                },
+            ) as pay_span:
+                try:
+                    res = self._payment_gateway.execute_authorized_refund(
+                        gw_auth,
+                        RefundExecutionRequest(
+                            payment_reference=alloc.provider_reference,
+                            amount_minor=alloc.allocated_refund_minor,
+                            currency=alloc.currency,
+                            idempotency_key=leg_idem_key,
+                        ),
+                    )
+                except (IntegrationTimeoutError, ProviderUnavailableError) as exc:
+                    get_metrics().record_payment_execution("unknown")
+                    mark_span_error(
+                        pay_span,
+                        code=exc.error_code,
+                        message="Provider timed out or unavailable; outcome is unknown.",
+                        error_type=exc.__class__.__name__,
+                    )
+                    self._record_audit(
+                        workflow_id=workflow_id,
+                        customer_id=customer_id,
+                        event_type="execution_uncertain",
+                        proposal_fingerprint=expected_fp,
+                        metadata={
+                            "error_code": exc.error_code,
+                            "payment_id": alloc.payment_id,
+                        },
+                        ignore_failure=True,
+                    )
+                    allocation_results.append(
+                        RefundAllocationExecutionItem(
+                            payment_id=alloc.payment_id,
+                            provider_reference=None,
+                            idempotency_key=leg_idem_key,
+                            amount_minor=alloc.allocated_refund_minor,
+                            currency=alloc.currency,
+                            verification_status=VerificationOutcomeStatus.UNKNOWN,
+                            executed=False,
+                            message="Provider timed out or unavailable; outcome is unknown and requires verification.",
+                        )
+                    )
+                    break
+                except IdempotencyConflictError as exc:
+                    get_metrics().record_payment_execution("conflict")
+                    mark_span_error(
+                        pay_span,
+                        code=exc.error_code,
+                        message=exc.message,
+                        error_type=exc.__class__.__name__,
+                    )
+                    self._record_audit(
+                        workflow_id=workflow_id,
+                        customer_id=customer_id,
+                        event_type="execution_conflict",
+                        proposal_fingerprint=expected_fp,
+                        metadata={
+                            "error_code": exc.error_code,
+                            "payment_id": alloc.payment_id,
+                        },
+                        ignore_failure=True,
+                    )
+                    allocation_results.append(
+                        RefundAllocationExecutionItem(
+                            payment_id=alloc.payment_id,
+                            provider_reference=None,
+                            idempotency_key=leg_idem_key,
+                            amount_minor=alloc.allocated_refund_minor,
+                            currency=alloc.currency,
+                            verification_status=VerificationOutcomeStatus.FAILED,
+                            executed=False,
+                            message=exc.message,
+                        )
+                    )
+                    break
 
-        if res.outcome == ExecutionOutcome.SUCCESS:
-            v_status = VerificationOutcomeStatus.SUCCEEDED
-            executed = True
-        elif res.outcome == ExecutionOutcome.PENDING:
-            v_status = VerificationOutcomeStatus.PENDING
-            executed = False
-        elif res.outcome == ExecutionOutcome.REJECTED:
-            v_status = VerificationOutcomeStatus.FAILED
-            executed = False
+                pay_span.set_attribute("execution.outcome", res.outcome.value)
+                pay_span.set_attribute("execution.idempotent_replay", res.idempotent_replay)
+                get_metrics().record_payment_execution(res.outcome.value)
+                if res.outcome == ExecutionOutcome.REJECTED:
+                    mark_span_error(
+                        pay_span,
+                        code="provider_rejected",
+                        message="Provider rejected refund execution.",
+                    )
+
+            if res.outcome == ExecutionOutcome.SUCCESS:
+                leg_status = VerificationOutcomeStatus.SUCCEEDED
+                leg_executed = True
+            elif res.outcome == ExecutionOutcome.PENDING:
+                leg_status = VerificationOutcomeStatus.PENDING
+                leg_executed = False
+            elif res.outcome == ExecutionOutcome.REJECTED:
+                leg_status = VerificationOutcomeStatus.FAILED
+                leg_executed = False
+            else:
+                leg_status = VerificationOutcomeStatus.UNKNOWN
+                leg_executed = False
+
+            self._record_audit(
+                workflow_id=workflow_id,
+                customer_id=customer_id,
+                event_type="execution_outcome",
+                proposal_fingerprint=expected_fp,
+                metadata={
+                    "payment_id": alloc.payment_id,
+                    "verification_status": leg_status.value,
+                    "provider_reference": res.provider_refund_reference,
+                    "idempotent_replay": res.idempotent_replay,
+                },
+                ignore_failure=True,
+            )
+            allocation_results.append(
+                RefundAllocationExecutionItem(
+                    payment_id=alloc.payment_id,
+                    provider_reference=res.provider_refund_reference,
+                    idempotency_key=leg_idem_key,
+                    amount_minor=res.amount_minor,
+                    currency=res.currency,
+                    verification_status=leg_status,
+                    executed=leg_executed,
+                    idempotent_replay=res.idempotent_replay,
+                    message=res.message,
+                )
+            )
+            if leg_status != VerificationOutcomeStatus.SUCCEEDED:
+                break
+
+        first_leg = allocation_results[0]
+        if len(allocation_results) == 1 and not is_split:
+            return SafeExecutionResult(
+                executed=first_leg.executed,
+                verification_status=first_leg.verification_status,
+                action_type=ResolutionType.REFUND,
+                idempotency_key=first_leg.idempotency_key,
+                provider_reference=first_leg.provider_reference,
+                payment_id=first_leg.payment_id,
+                amount_minor=first_leg.amount_minor,
+                currency=first_leg.currency,
+                idempotent_replay=first_leg.idempotent_replay,
+                message=first_leg.message,
+                allocations=allocation_results,
+            )
+
+        statuses = [leg.verification_status for leg in allocation_results]
+        if (
+            len(allocation_results) == len(recalc.payment_allocation)
+            and all(s == VerificationOutcomeStatus.SUCCEEDED for s in statuses)
+        ):
+            agg_status = VerificationOutcomeStatus.SUCCEEDED
+            agg_executed = True
+            agg_amount = sum(leg.amount_minor for leg in allocation_results)
+            agg_message = (
+                f"Executed split refund across {len(allocation_results)} payments "
+                f"({agg_amount} {recalc.currency})."
+            )
+        elif VerificationOutcomeStatus.UNKNOWN in statuses:
+            agg_status = VerificationOutcomeStatus.UNKNOWN
+            agg_executed = False
+            agg_amount = sum(
+                leg.amount_minor for leg in allocation_results if leg.executed
+            )
+            agg_message = (
+                f"Split refund partially halted: {sum(1 for l in allocation_results if l.executed)}"
+                f"/{len(recalc.payment_allocation)} payment legs succeeded; remaining outcome is unknown."
+            )
+        elif VerificationOutcomeStatus.PENDING in statuses:
+            agg_status = VerificationOutcomeStatus.PENDING
+            agg_executed = False
+            agg_amount = sum(
+                leg.amount_minor for leg in allocation_results if leg.executed
+            )
+            agg_message = (
+                f"Split refund pending: {sum(1 for l in allocation_results if l.executed)}"
+                f"/{len(recalc.payment_allocation)} payment legs succeeded."
+            )
         else:
-            v_status = VerificationOutcomeStatus.UNKNOWN
-            executed = False
+            agg_status = VerificationOutcomeStatus.FAILED
+            agg_executed = False
+            agg_amount = sum(
+                leg.amount_minor for leg in allocation_results if leg.executed
+            )
+            agg_message = (
+                f"Split refund incomplete: {sum(1 for l in allocation_results if l.executed)}"
+                f"/{len(recalc.payment_allocation)} payment legs succeeded; "
+                f"last leg failed ({allocation_results[-1].message})."
+            )
 
-        self._record_audit(
-            workflow_id=workflow_id,
-            customer_id=customer_id,
-            event_type="execution_outcome",
-            proposal_fingerprint=expected_fp,
-            metadata={
-                "verification_status": v_status.value,
-                "provider_reference": res.provider_refund_reference,
-                "idempotent_replay": res.idempotent_replay,
-            },
-            ignore_failure=True,
-        )
         return SafeExecutionResult(
-            executed=executed,
-            verification_status=v_status,
+            executed=agg_executed,
+            verification_status=agg_status,
             action_type=ResolutionType.REFUND,
-            idempotency_key=idem_key,
-            provider_reference=res.provider_refund_reference,
-            payment_id=primary_alloc.payment_id,
-            amount_minor=res.amount_minor,
-            currency=res.currency,
-            idempotent_replay=res.idempotent_replay,
-            message=res.message,
+            idempotency_key=base_idem_key,
+            provider_reference=first_leg.provider_reference,
+            payment_id=first_leg.payment_id,
+            amount_minor=agg_amount,
+            currency=recalc.currency,
+            idempotent_replay=all(leg.idempotent_replay for leg in allocation_results),
+            message=agg_message,
+            allocations=allocation_results,
         )
 
     def execute_replacement_pickup(

@@ -1466,12 +1466,78 @@ class SupportWorkflowNodes:
         """Verify external execution outcome via OutcomeVerificationService."""
         seq = [*state.get("node_sequence", []), "verification_node"]
         exec_res = SafeExecutionResult.model_validate(state["execution_result"])
+        selected_items = [
+            RefundItemRequest.model_validate(item)
+            for item in (state.get("selected_refund_items") or [])
+        ]
+        is_multi_leg = (
+            exec_res.action_type == ResolutionType.REFUND and len(exec_res.allocations) > 1
+        )
+        leg_verifications: list[tuple[Any, OutcomeVerificationResult]] = []
 
         with start_span(
             "verification_node",
             attributes={"execution.action_type": exec_res.action_type.value},
         ) as ver_span:
-            if (
+            if is_multi_leg:
+                for leg in exec_res.allocations:
+                    if self._verification_service is not None and leg.provider_reference:
+                        leg_ver = self._verification_service.verify_payment_refund(
+                            leg.provider_reference
+                        )
+                    else:
+                        leg_ver = OutcomeVerificationResult(
+                            status=leg.verification_status,
+                            provider_reference=leg.provider_reference,
+                            payment_id=leg.payment_id,
+                            amount_minor=leg.amount_minor,
+                            currency=leg.currency,
+                            confirmed=(
+                                leg.verification_status == VerificationOutcomeStatus.SUCCEEDED
+                            ),
+                            message=leg.message,
+                            verified_at=datetime.now(UTC),
+                        )
+                    leg_verifications.append((leg, leg_ver))
+
+                statuses = [lv.status for _leg, lv in leg_verifications]
+                if (
+                    exec_res.executed
+                    and leg_verifications
+                    and all(
+                        lv.status == VerificationOutcomeStatus.SUCCEEDED and lv.confirmed
+                        for _leg, lv in leg_verifications
+                    )
+                ):
+                    agg_status = VerificationOutcomeStatus.SUCCEEDED
+                    agg_confirmed = True
+                    agg_msg = (
+                        f"Confirmed split refund across {len(leg_verifications)} payments."
+                    )
+                elif VerificationOutcomeStatus.UNKNOWN in statuses:
+                    agg_status = VerificationOutcomeStatus.UNKNOWN
+                    agg_confirmed = False
+                    agg_msg = "One or more split refund payment legs have an unknown status."
+                elif VerificationOutcomeStatus.PENDING in statuses:
+                    agg_status = VerificationOutcomeStatus.PENDING
+                    agg_confirmed = False
+                    agg_msg = "One or more split refund payment legs are pending confirmation."
+                else:
+                    agg_status = VerificationOutcomeStatus.FAILED
+                    agg_confirmed = False
+                    agg_msg = "One or more split refund payment legs failed verification."
+
+                verification = OutcomeVerificationResult(
+                    status=agg_status,
+                    provider_reference=exec_res.provider_reference,
+                    payment_id=exec_res.payment_id,
+                    amount_minor=exec_res.amount_minor,
+                    currency=exec_res.currency,
+                    confirmed=agg_confirmed,
+                    message=agg_msg,
+                    verified_at=datetime.now(UTC),
+                )
+            elif (
                 self._verification_service is not None
                 and exec_res.provider_reference
                 and exec_res.action_type == ResolutionType.REFUND
@@ -1533,17 +1599,56 @@ class SupportWorkflowNodes:
                     "Verification audit persistence failed (%s).", exc.error_code
                 )
 
-        if verification.status == VerificationOutcomeStatus.SUCCEEDED and verification.confirmed:
-            if (
-                self._reconciliation_service is not None
-                and exec_res.action_type == ResolutionType.REFUND
-                and exec_res.provider_reference
-                and exec_res.payment_id is not None
-                and exec_res.amount_minor is not None
-                and exec_res.currency
-                and state.get("order_id") is not None
-            ):
-                try:
+        # Always reconcile every confirmed succeeded leg so the ledger stays accurate,
+        # even if a later split-payment leg failed or returned unknown.
+        reconciliation_error: ServiceError | None = None
+        if (
+            self._reconciliation_service is not None
+            and exec_res.action_type == ResolutionType.REFUND
+            and state.get("order_id") is not None
+        ):
+            try:
+                if is_multi_leg:
+                    succeeded_legs = [
+                        (leg, lv)
+                        for leg, lv in leg_verifications
+                        if lv.status == VerificationOutcomeStatus.SUCCEEDED
+                        and lv.confirmed
+                        and leg.provider_reference
+                    ]
+                    all_legs_succeeded = (
+                        verification.status == VerificationOutcomeStatus.SUCCEEDED
+                        and verification.confirmed
+                        and len(succeeded_legs) == len(leg_verifications)
+                    )
+                    for idx, (leg, lv) in enumerate(succeeded_legs):
+                        attach_items = (
+                            selected_items
+                            if (all_legs_succeeded and idx == len(succeeded_legs) - 1)
+                            else None
+                        )
+                        self._reconciliation_service.reconcile_refund(
+                            payment_id=leg.payment_id,
+                            order_id=int(state["order_id"]),
+                            customer_id=int(state["customer_id"]),
+                            workflow_id=str(state["thread_id"]),
+                            approval_id=state.get("approval_id"),
+                            provider_refund_reference=str(leg.provider_reference),
+                            idempotency_key=leg.idempotency_key,
+                            amount_minor=leg.amount_minor,
+                            currency=leg.currency,
+                            verification_status=lv.status,
+                            proposal_fingerprint=state.get("proposal_fingerprint"),
+                            refunded_items=attach_items,
+                        )
+                elif (
+                    verification.status == VerificationOutcomeStatus.SUCCEEDED
+                    and verification.confirmed
+                    and exec_res.provider_reference
+                    and exec_res.payment_id is not None
+                    and exec_res.amount_minor is not None
+                    and exec_res.currency
+                ):
                     self._reconciliation_service.reconcile_refund(
                         payment_id=exec_res.payment_id,
                         order_id=int(state["order_id"]),
@@ -1556,26 +1661,32 @@ class SupportWorkflowNodes:
                         currency=exec_res.currency,
                         verification_status=verification.status,
                         proposal_fingerprint=state.get("proposal_fingerprint"),
+                        refunded_items=selected_items or None,
                     )
-                except ServiceError as exc:
-                    errors = list(state.get("errors", []))
-                    errors.append(
-                        WorkflowErrorRecord(
-                            stage=WorkflowStage.VERIFICATION,
-                            code=exc.error_code,
-                            message=exc.message,
-                            retryable=False,
-                        ).model_dump(mode="json")
-                    )
-                    now = _now_iso()
-                    return {
-                        "verification_result": verification.model_dump(mode="json"),
-                        "current_stage": WorkflowStage.VERIFICATION.value,
-                        "workflow_status": WorkflowStatus.FAILED.value,
-                        "node_sequence": seq,
-                        "errors": errors,
-                        "updated_at": now,
-                    }
+            except ServiceError as exc:
+                reconciliation_error = exc
+
+        if reconciliation_error is not None:
+            errors = list(state.get("errors", []))
+            errors.append(
+                WorkflowErrorRecord(
+                    stage=WorkflowStage.VERIFICATION,
+                    code=reconciliation_error.error_code,
+                    message=reconciliation_error.message,
+                    retryable=False,
+                ).model_dump(mode="json")
+            )
+            now = _now_iso()
+            return {
+                "verification_result": verification.model_dump(mode="json"),
+                "current_stage": WorkflowStage.VERIFICATION.value,
+                "workflow_status": WorkflowStatus.FAILED.value,
+                "node_sequence": seq,
+                "errors": errors,
+                "updated_at": now,
+            }
+
+        if verification.status == VerificationOutcomeStatus.SUCCEEDED and verification.confirmed:
             final_status = WorkflowStatus.COMPLETED.value
             final_stage = WorkflowStage.COMPLETED.value
         elif verification.status in (

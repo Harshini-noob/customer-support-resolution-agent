@@ -3,13 +3,16 @@ from __future__ import annotations
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models.enums import PaymentStatus
+from app.db.models.order_item import OrderItem
 from app.db.models.payment import Payment
 from app.db.models.refund_transaction import RefundTransaction
+from app.db.models.refunded_order_item import RefundedOrderItem
+from app.schemas.refund import RefundItemRequest
 from app.schemas.risk_approval import VerificationOutcomeStatus
 from app.services.audit_service import AuditService
 from app.services.base import BaseService
@@ -81,6 +84,86 @@ class RefundReconciliationService(BaseService):
                 "Existing refund ledger record does not match reconciliation parameters."
             )
 
+    def _persist_refunded_items_in_tx(
+        self,
+        *,
+        workflow_id: str,
+        order_id: int,
+        customer_id: int,
+        currency: str,
+        refunded_items: list[RefundItemRequest],
+    ) -> None:
+        """Idempotently record refunded line-item quantities inside the caller's transaction."""
+        for req in refunded_items:
+            existing_item = self.session.scalar(
+                select(RefundedOrderItem).where(
+                    RefundedOrderItem.workflow_id == workflow_id,
+                    RefundedOrderItem.order_item_id == req.order_item_id,
+                )
+            )
+            if existing_item is not None:
+                continue
+
+            order_item = self.session.scalar(
+                select(OrderItem)
+                .where(OrderItem.id == req.order_item_id, OrderItem.order_id == order_id)
+                .with_for_update()
+            )
+            if order_item is None:
+                raise ResourceNotFoundError("OrderItem", req.order_item_id)
+
+            already_refunded = int(
+                self.session.scalar(
+                    select(func.coalesce(func.sum(RefundedOrderItem.quantity), 0)).where(
+                        RefundedOrderItem.order_item_id == order_item.id
+                    )
+                )
+                or 0
+            )
+            if already_refunded + req.quantity > order_item.quantity:
+                raise BusinessRuleViolationError(
+                    f"Refunded quantity ({already_refunded + req.quantity}) exceeds purchased "
+                    f"quantity ({order_item.quantity}) for order item {order_item.id}."
+                )
+
+            item_amount_minor = req.quantity * order_item.unit_price_minor
+            if item_amount_minor <= 0:
+                continue
+
+            self.session.add(
+                RefundedOrderItem(
+                    workflow_id=workflow_id,
+                    order_id=order_id,
+                    order_item_id=order_item.id,
+                    customer_id=customer_id,
+                    quantity=req.quantity,
+                    amount_minor=item_amount_minor,
+                    currency=currency,
+                )
+            )
+        self.session.flush()
+
+    def record_refunded_items(
+        self,
+        *,
+        workflow_id: str,
+        order_id: int,
+        customer_id: int,
+        currency: str,
+        refunded_items: list[RefundItemRequest],
+    ) -> None:
+        """Atomically persist refunded line-item quantities (idempotent per workflow & item)."""
+        if not refunded_items:
+            return
+        with self.transaction():
+            self._persist_refunded_items_in_tx(
+                workflow_id=workflow_id.strip(),
+                order_id=order_id,
+                customer_id=customer_id,
+                currency=currency.strip().upper(),
+                refunded_items=refunded_items,
+            )
+
     def reconcile_refund(
         self,
         *,
@@ -95,6 +178,7 @@ class RefundReconciliationService(BaseService):
         verification_status: VerificationOutcomeStatus,
         approval_id: str | None = None,
         proposal_fingerprint: str | None = None,
+        refunded_items: list[RefundItemRequest] | None = None,
     ) -> RefundReconciliationResult:
         """Atomically record a confirmed refund and update Payment.refunded_amount_minor."""
         if verification_status != VerificationOutcomeStatus.SUCCEEDED:
@@ -196,6 +280,15 @@ class RefundReconciliationService(BaseService):
                     else PaymentStatus.PARTIALLY_REFUNDED
                 )
                 self.session.flush()
+
+                if refunded_items:
+                    self._persist_refunded_items_in_tx(
+                        workflow_id=clean_wf,
+                        order_id=order_id,
+                        customer_id=customer_id,
+                        currency=clean_cur,
+                        refunded_items=refunded_items,
+                    )
 
                 self._audit.record_event(
                     workflow_id=clean_wf,

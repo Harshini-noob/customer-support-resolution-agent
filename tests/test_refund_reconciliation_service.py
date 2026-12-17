@@ -33,6 +33,7 @@ from app.db.models import (
     Customer,
     Order,
     OrderItem,
+    RefundedOrderItem,
     OrderStatus,
     Payment,
     PaymentStatus,
@@ -112,6 +113,7 @@ def _seed_payment(session: Session, *, amount_minor: int = 150000) -> tuple[Cust
 def _cleanup(*, cust_id: int, order_id: int, thread_ids: list[str]) -> None:
     cleanup = SessionLocal()
     try:
+        cleanup.execute(delete(RefundedOrderItem).where(RefundedOrderItem.order_id == order_id))
         cleanup.execute(delete(RefundTransaction).where(RefundTransaction.order_id == order_id))
         for tid in thread_ids:
             cleanup.execute(delete(AuditEvent).where(AuditEvent.workflow_id == tid))
