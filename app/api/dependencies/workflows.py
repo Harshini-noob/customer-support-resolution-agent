@@ -23,6 +23,7 @@ from app.integrations import (
 )
 from app.llm import get_llm_provider
 from app.policies.embeddings import create_embedding_provider
+from app.repositories.workflow_record_repository import WorkflowRecordRepository
 from app.repositories.workflow_reference_repository import WorkflowReferenceRepository
 from app.services.audit_service import AuditService
 from app.services.dependencies import create_repository_bundle
@@ -37,7 +38,8 @@ from app.services.return_eligibility_service import ReturnEligibilityService
 from app.services.risk_assessment_service import RiskAssessmentService
 from app.services.safe_execution_service import SafeExecutionService
 from app.tools import create_investigation_tool_registry, create_policy_tool_registry
-from app.workflows.service import SupportWorkflowService, open_sqlite_checkpointer
+from app.workflows.checkpointer import open_workflow_checkpointer
+from app.workflows.service import SupportWorkflowService
 
 
 @lru_cache
@@ -84,6 +86,7 @@ async def get_support_workflow_service(
     audit_service = AuditService(session)
     escalation_service = EscalationService(session, audit_service=audit_service)
     workflow_ref_repo = WorkflowReferenceRepository(session)
+    workflow_record_repo = WorkflowRecordRepository(session)
     reconciliation_service = RefundReconciliationService(session, audit_service=audit_service)
     approval_service = HumanApprovalService(session, audit_service=audit_service)
     risk_service = RiskAssessmentService()
@@ -127,7 +130,7 @@ async def get_support_workflow_service(
         ),
     )
 
-    async with open_sqlite_checkpointer() as checkpointer:
+    async with open_workflow_checkpointer() as checkpointer:
         yield SupportWorkflowService(
             investigation_agent=inv_agent,
             policy_agent=pol_agent,
@@ -143,5 +146,6 @@ async def get_support_workflow_service(
             reconciliation_service=reconciliation_service,
             escalation_service=escalation_service,
             workflow_ref_repo=workflow_ref_repo,
+            workflow_record_repo=workflow_record_repo,
             failure_audit_session_factory=_build_failure_audit_session_factory(session),
         )

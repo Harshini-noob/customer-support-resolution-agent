@@ -26,6 +26,7 @@ from app.db.models.refunded_order_item import RefundedOrderItem
 from app.db.models.return_request import Return
 from app.db.models.ticket import Ticket
 from app.db.models.user_account import UserAccount
+from app.db.models.workflow_record import WorkflowRecord
 from app.db.models.workflow_reference import WorkflowReference
 
 __all__ = [
@@ -55,5 +56,6 @@ __all__ = [
     "TicketCategory",
     "TicketStatus",
     "UserAccount",
+    "WorkflowRecord",
     "WorkflowReference",
 ]

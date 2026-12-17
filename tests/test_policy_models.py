@@ -258,7 +258,6 @@ def test_published_policy_history_protection_and_draft_cascade(
     db_session.flush()
 
     # ORM before_delete blocks published policy deletion
-    pub_id = pub_doc.id
     with pytest.raises(ValueError):
         db_session.delete(pub_doc)
         db_session.flush()

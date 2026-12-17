@@ -92,23 +92,3 @@ class OrderRepository(BaseRepository[Order]):
             .limit(limit)
         )
         return list(self.session.scalars(stmt).all())
-
-    def get_order_with_details(
-        self, order_id: int, customer_id: int
-    ) -> Order | None:
-        """Return an order with customer, items, payments, returns, and tickets eagerly loaded."""
-        stmt = (
-            select(Order)
-            .options(
-                joinedload(Order.customer),
-                selectinload(Order.items),
-                selectinload(Order.payments),
-                selectinload(Order.returns),
-                selectinload(Order.tickets),
-            )
-            .where(
-                Order.id == order_id,
-                Order.customer_id == customer_id,
-            )
-        )
-        return self.session.scalar(stmt)

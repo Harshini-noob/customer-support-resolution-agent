@@ -51,7 +51,7 @@ class BaseRepository(Generic[ModelT]):
 
         stmt = select(self.model)
         if hasattr(self.model, "id"):
-            stmt = stmt.order_by(getattr(self.model, "id"))
+            stmt = stmt.order_by(self.model.id)
         stmt = stmt.offset(offset).limit(limit)
         return list(self.session.scalars(stmt).all())
 

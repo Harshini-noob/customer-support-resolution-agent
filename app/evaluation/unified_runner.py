@@ -50,7 +50,6 @@ from app.evaluation.investigation_runner import (
     InvestigationEvaluationRunner,
 )
 from app.evaluation.loader import DEFAULT_DATASET_PATH, load_evaluation_dataset
-from app.evaluation.loader import load_evaluation_dataset
 from app.evaluation.policy_runner import (
     PolicyEvaluationArtifact,
     PolicyEvaluationRunner,
@@ -517,7 +516,7 @@ class _AdditivePolicyRetrievalService:
             if policy_id is not None and doc.policy_id != policy_id:
                 continue
             c_vec = self._emb.embed_texts([chunk.content])[0]
-            sim = sum(a * b for a, b in zip(q_vec, c_vec))
+            sim = sum(a * b for a, b in zip(q_vec, c_vec, strict=True))
             dist = max(0.0, 1.0 - sim)
             if max_cosine_distance is not None and dist > max_cosine_distance:
                 continue

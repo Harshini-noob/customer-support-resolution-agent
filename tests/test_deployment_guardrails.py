@@ -26,6 +26,7 @@ def _make_settings(**overrides) -> Settings:
         AUTH_JWT_SECRET=None,
         POSTGRES_PASSWORD=None,
         DATABASE_URL=None,
+        WORKFLOW_CHECKPOINT_BACKEND="sqlite",
         WORKFLOW_CHECKPOINT_DB_PATH="data/workflows/checkpoints.db",
     )
     defaults.update(overrides)
@@ -40,6 +41,7 @@ def _valid_prod_settings(**overrides) -> Settings:
         AUTH_JWT_SECRET=SecretStr(_STRONG_SECRET),
         POSTGRES_PASSWORD=SecretStr("strong-db-pass-987654"),
         DATABASE_URL=None,
+        WORKFLOW_CHECKPOINT_BACKEND="sqlite",
         WORKFLOW_CHECKPOINT_DB_PATH="data/workflows/checkpoints.db",
     )
     defaults.update(overrides)
@@ -179,9 +181,17 @@ def test_lifespan_startup_accepts_single_worker_and_rejects_multi_worker(
         assert resp.json()["status"] == "ok"
 
     monkeypatch.setenv("WEB_CONCURRENCY", "2")
+    monkeypatch.setattr("app.main.settings.WORKFLOW_CHECKPOINT_BACKEND", "sqlite")
     with pytest.raises(DeploymentGuardrailError, match="WEB_CONCURRENCY=2"):
         with TestClient(app):
             pass
+
+    monkeypatch.setattr("app.main.settings.WORKFLOW_CHECKPOINT_BACKEND", "postgres")
+    validate_runtime_deployment(
+        _valid_prod_settings(WORKFLOW_CHECKPOINT_BACKEND="postgres"),
+        env={"WEB_CONCURRENCY": "4"},
+        argv=["uvicorn", "app.main:app", "--workers", "4"],
+    )
 
 
 @pytest.mark.anyio

@@ -2,16 +2,13 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import Callable
 from datetime import UTC, datetime
-from pathlib import Path
 from time import perf_counter
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
-from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from app.agents.investigation_agent import InvestigationAgent
 from app.agents.policy_agent import PolicyAgent
@@ -26,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.repositories.workflow_record_repository import WorkflowRecordRepository
 from app.repositories.workflow_reference_repository import WorkflowReferenceRepository
 from app.integrations.execution_authorization import (
     WORKFLOW_EXECUTABLE_RESOLUTION_TYPES,
@@ -71,6 +69,11 @@ from app.services.outcome_verification_service import OutcomeVerificationService
 from app.services.risk_assessment_service import RiskAssessmentService
 from app.services.safe_execution_service import SafeExecutionService
 from app.tools.context import TrustedCustomerContext, create_trusted_customer_context
+from app.workflows.checkpointer import (
+    open_postgres_checkpointer,
+    open_sqlite_checkpointer,
+    open_workflow_checkpointer,
+)
 from app.workflows.graph import build_support_workflow_graph
 from app.workflows.state import (
     SupportWorkflowState,
@@ -83,22 +86,7 @@ from app.workflows.state import (
 )
 
 
-@asynccontextmanager
-async def open_sqlite_checkpointer(
-    db_path: str | Path | None = None,
-) -> AsyncIterator[AsyncSqliteSaver]:
-    """Open an AsyncSqliteSaver backed by a local SQLite database file.
-
-    Deployment constraint (v1.0): single-instance, single-worker only. Each request
-    opens and closes a local SQLite connection without cross-process coordination.
-    Multi-worker Uvicorn/Gunicorn and multi-pod deployments require migrating workflow
-    checkpoint persistence to PostgreSQL.
-    """
-    raw_path = str(db_path or settings.WORKFLOW_CHECKPOINT_DB_PATH)
-    if raw_path != ":memory:":
-        Path(raw_path).parent.mkdir(parents=True, exist_ok=True)
-    async with AsyncSqliteSaver.from_conn_string(raw_path) as saver:
-        yield saver
+_ = (open_postgres_checkpointer, open_sqlite_checkpointer, open_workflow_checkpointer)
 
 
 def _require_authenticated_context(
@@ -147,6 +135,7 @@ class SupportWorkflowService:
         reconciliation_service: RefundReconciliationService | None = None,
         escalation_service: EscalationService | None = None,
         workflow_ref_repo: WorkflowReferenceRepository | None = None,
+        workflow_record_repo: WorkflowRecordRepository | None = None,
         failure_audit_session_factory: Callable[[], Session] | None = None,
     ) -> None:
         self._config = config or WorkflowConfig(
@@ -183,6 +172,19 @@ class SupportWorkflowService:
                     workflow_ref_repo = WorkflowReferenceRepository(sess)
                     break
         self._workflow_ref_repo = workflow_ref_repo
+        if workflow_record_repo is None:
+            for svc in (
+                approval_service,
+                escalation_service,
+                audit_service,
+                refund_service,
+                eligibility_service,
+            ):
+                sess = getattr(svc, "session", None)
+                if isinstance(sess, Session):
+                    workflow_record_repo = WorkflowRecordRepository(sess)
+                    break
+        self._workflow_record_repo = workflow_record_repo
         self._graph = build_support_workflow_graph(
             investigation_agent=investigation_agent,
             policy_agent=policy_agent,
@@ -415,6 +417,31 @@ class SupportWorkflowService:
         row = self._workflow_ref_repo.get_by_thread_id(thread_id)
         return row.reference_number if row is not None else None
 
+    def _sync_workflow_record(
+        self,
+        result: WorkflowExecutionResult,
+        *,
+        order_id: int | None = None,
+    ) -> None:
+        if self._workflow_record_repo is None:
+            return
+        sess = self._workflow_record_repo._session
+        was_in_tx = sess.in_transaction()
+        self._workflow_record_repo.upsert(
+            thread_id=result.thread_id,
+            customer_id=result.customer_id,
+            workflow_status=result.workflow_status.value,
+            current_stage=result.current_stage.value,
+            workflow_reference=result.workflow_reference,
+            order_id=order_id,
+            created_at=result.started_at,
+            updated_at=result.updated_at,
+        )
+        # Never leave a new uncommitted transaction open after a workflow call
+        # finishes when the outer caller had already committed its transaction.
+        if not was_in_tx:
+            sess.commit()
+
     @staticmethod
     def _to_execution_result(
         values: dict[str, Any],
@@ -612,6 +639,10 @@ class SupportWorkflowService:
                     resumed=False,
                     has_pending_next=bool(snapshot.next),
                 )
+                self._sync_workflow_record(
+                    result,
+                    order_id=snapshot.values.get("order_id"),
+                )
                 get_metrics().record_workflow_outcome(
                     thread_id=resolved_thread_id,
                     status=result.workflow_status.value,
@@ -698,23 +729,34 @@ class SupportWorkflowService:
         if limit < 1 or limit > 100:
             raise ValidationError("limit must be between 1 and 100.")
 
-        seen_threads: set[str] = set()
-        matched_thread_ids: list[str] = []
-        async for cp_tuple in self._checkpointer.alist(None):
-            thread_id = cp_tuple.config.get("configurable", {}).get("thread_id")
-            if not isinstance(thread_id, str) or not thread_id or thread_id in seen_threads:
-                continue
-            seen_threads.add(thread_id)
-            values = cp_tuple.checkpoint.get("channel_values", {})
-            if values.get("customer_id") == verified_ctx.customer_id:
-                matched_thread_ids.append(thread_id)
+        if self._workflow_record_repo is not None:
+            index_rows = self._workflow_record_repo.list_by_customer(
+                verified_ctx.customer_id, offset=offset, limit=limit
+            )
+            paginated_ids = [row.thread_id for row in index_rows]
+            indexed_refs = {
+                row.thread_id: row.workflow_reference
+                for row in index_rows
+                if row.workflow_reference
+            }
+        else:
+            seen_threads: set[str] = set()
+            matched_thread_ids: list[str] = []
+            async for cp_tuple in self._checkpointer.alist(None):
+                thread_id = cp_tuple.config.get("configurable", {}).get("thread_id")
+                if not isinstance(thread_id, str) or not thread_id or thread_id in seen_threads:
+                    continue
+                seen_threads.add(thread_id)
+                values = cp_tuple.checkpoint.get("channel_values", {})
+                if values.get("customer_id") == verified_ctx.customer_id:
+                    matched_thread_ids.append(thread_id)
+            paginated_ids = matched_thread_ids[offset : offset + limit]
+            indexed_refs = {}
 
-        paginated_ids = matched_thread_ids[offset : offset + limit]
-        ref_map = (
-            self._workflow_ref_repo.get_reference_map(paginated_ids)
-            if self._workflow_ref_repo is not None
-            else {}
-        )
+        missing_ref_ids = [tid for tid in paginated_ids if tid not in indexed_refs]
+        ref_map = dict(indexed_refs)
+        if missing_ref_ids and self._workflow_ref_repo is not None:
+            ref_map.update(self._workflow_ref_repo.get_reference_map(missing_ref_ids))
         resumed_ids = (
             self._audit_service.get_workflow_ids_with_event_type(
                 paginated_ids, verified_ctx.customer_id, WORKFLOW_RESUMED_EVENT
@@ -855,6 +897,7 @@ class SupportWorkflowService:
                     resumed=True,
                     has_pending_next=bool(updated.next),
                 )
+                self._sync_workflow_record(result, order_id=updated.values.get("order_id"))
                 self._record_resume_succeeded(
                     workflow_id=cleaned_id,
                     customer_id=verified_ctx.customer_id,
@@ -924,6 +967,7 @@ class SupportWorkflowService:
             resumed=True,
             has_pending_next=bool(updated.next),
         )
+        self._sync_workflow_record(result, order_id=updated.values.get("order_id"))
         self._record_resume_succeeded(
             workflow_id=cleaned_id,
             customer_id=verified_ctx.customer_id,
@@ -1080,6 +1124,7 @@ class SupportWorkflowService:
                     resumed=True,
                     has_pending_next=bool(updated.next),
                 )
+                self._sync_workflow_record(result, order_id=updated.values.get("order_id"))
                 self._record_resume_succeeded(
                     workflow_id=thread_id,
                     customer_id=verified_ctx.customer_id,
@@ -1199,6 +1244,7 @@ class SupportWorkflowService:
                     resumed=False,
                     has_pending_next=False,
                 )
+                self._sync_workflow_record(result, order_id=updated.values.get("order_id"))
                 get_metrics().record_workflow_outcome(
                     thread_id=thread_id,
                     status=result.workflow_status.value,

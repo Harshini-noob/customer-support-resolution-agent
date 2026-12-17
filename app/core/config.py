@@ -67,7 +67,10 @@ class Settings(BaseSettings):
     POLICY_RETRIEVAL_TOP_K: int = 5
     POLICY_RETRIEVAL_MAX_DISTANCE: float = 0.85
 
+    WORKFLOW_CHECKPOINT_BACKEND: Literal["postgres", "sqlite"] = "postgres"
     WORKFLOW_CHECKPOINT_DB_PATH: str = "data/workflows/checkpoints.db"
+    WORKFLOW_CHECKPOINT_POOL_MIN_SIZE: int = 1
+    WORKFLOW_CHECKPOINT_POOL_MAX_SIZE: int = 10
     WORKFLOW_MAX_INVESTIGATION_RETRIES: int = 1
     WORKFLOW_MAX_POLICY_RETRIES: int = 1
     WORKFLOW_MAX_GRAPH_STEPS: int = 15

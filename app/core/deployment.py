@@ -10,7 +10,23 @@ from app.core.config import Settings, settings
 from app.core.exceptions import AuthConfigurationError
 
 CHECKPOINT_BACKEND_TYPE: Final[str] = "sqlite_single_worker"
+POSTGRES_CHECKPOINT_BACKEND_TYPE: Final[str] = "postgres_multi_worker"
 SUPPORTED_DEPLOYMENT_TOPOLOGY: Final[str] = "single_instance_single_worker"
+MULTI_WORKER_DEPLOYMENT_TOPOLOGY: Final[str] = "multi_worker_ready"
+
+
+def get_checkpoint_backend_type(cfg: Settings | None = None) -> str:
+    active = cfg or settings
+    if (active.WORKFLOW_CHECKPOINT_BACKEND or "postgres").strip().lower() == "postgres":
+        return POSTGRES_CHECKPOINT_BACKEND_TYPE
+    return CHECKPOINT_BACKEND_TYPE
+
+
+def get_deployment_topology(cfg: Settings | None = None) -> str:
+    active = cfg or settings
+    if (active.WORKFLOW_CHECKPOINT_BACKEND or "postgres").strip().lower() == "postgres":
+        return MULTI_WORKER_DEPLOYMENT_TOPOLOGY
+    return SUPPORTED_DEPLOYMENT_TOPOLOGY
 MULTI_WORKER_ENV_VARS: Final[tuple[str, ...]] = (
     "WEB_CONCURRENCY",
     "UVICORN_WORKERS",
@@ -164,10 +180,23 @@ def _validate_production_settings(cfg: Settings) -> list[str]:
             "POSTGRES_PASSWORD (or DATABASE_URL) must be configured with a non-placeholder value in production."
         )
 
-    ckpt_path = (cfg.WORKFLOW_CHECKPOINT_DB_PATH or "").strip()
-    if not ckpt_path or ckpt_path == ":memory:":
+    backend_mode = (cfg.WORKFLOW_CHECKPOINT_BACKEND or "postgres").strip().lower()
+    if backend_mode == "sqlite":
+        ckpt_path = (cfg.WORKFLOW_CHECKPOINT_DB_PATH or "").strip()
+        if not ckpt_path or ckpt_path == ":memory:":
+            violations.append(
+                "WORKFLOW_CHECKPOINT_DB_PATH must point to a persistent file path in production (not empty or ':memory:')."
+            )
+    elif backend_mode == "postgres":
+        if cfg.WORKFLOW_CHECKPOINT_POOL_MAX_SIZE < 1 or (
+            cfg.WORKFLOW_CHECKPOINT_POOL_MIN_SIZE > cfg.WORKFLOW_CHECKPOINT_POOL_MAX_SIZE
+        ):
+            violations.append(
+                "WORKFLOW_CHECKPOINT_POOL_MIN_SIZE/MAX_SIZE must satisfy 0 <= min <= max and max >= 1."
+            )
+    else:
         violations.append(
-            "WORKFLOW_CHECKPOINT_DB_PATH must point to a persistent file path in production (not empty or ':memory:')."
+            f"Unsupported WORKFLOW_CHECKPOINT_BACKEND: {backend_mode!r}."
         )
 
     return violations
@@ -182,16 +211,18 @@ def validate_runtime_deployment(
     """Validate single-worker checkpoint constraints and production safeguards at startup."""
     active_settings = cfg or settings
 
-    worker_count, worker_source = detect_configured_worker_count(env=env, argv=argv)
-    if worker_count > 1:
-        raise DeploymentGuardrailError(
-            f"Unsupported multi-worker configuration detected ({worker_source}={worker_count}). "
-            f"ResolveAI v1.0 uses AsyncSqliteSaver ({CHECKPOINT_BACKEND_TYPE}) at "
-            f"'{active_settings.WORKFLOW_CHECKPOINT_DB_PATH}', which supports only "
-            "single-instance, single-worker deployment (workers=1). "
-            "Set worker count to 1 for v1.0, or migrate workflow checkpoint persistence "
-            "to PostgreSQL before enabling multi-worker scaling."
-        )
+    backend_mode = (active_settings.WORKFLOW_CHECKPOINT_BACKEND or "postgres").strip().lower()
+    if backend_mode == "sqlite":
+        worker_count, worker_source = detect_configured_worker_count(env=env, argv=argv)
+        if worker_count > 1:
+            raise DeploymentGuardrailError(
+                f"Unsupported multi-worker configuration detected ({worker_source}={worker_count}). "
+                f"ResolveAI uses AsyncSqliteSaver ({CHECKPOINT_BACKEND_TYPE}) at "
+                f"'{active_settings.WORKFLOW_CHECKPOINT_DB_PATH}', which supports only "
+                "single-instance, single-worker deployment (workers=1). "
+                "Set worker count to 1, or set WORKFLOW_CHECKPOINT_BACKEND=postgres "
+                "(PostgreSQL) before enabling multi-worker scaling."
+            )
 
     if active_settings.APP_ENV.strip().lower() in PRODUCTION_ENVIRONMENTS:
         violations = _validate_production_settings(active_settings)

@@ -11,9 +11,14 @@ from app.api.routes.health import router as health_router
 from app.api.routes.reviewer import router as reviewer_router
 from app.core.config import settings
 from app.core.deployment import (
-    CHECKPOINT_BACKEND_TYPE,
-    SUPPORTED_DEPLOYMENT_TOPOLOGY,
+    detect_configured_worker_count,
+    get_checkpoint_backend_type,
+    get_deployment_topology,
     validate_runtime_deployment,
+)
+from app.workflows.checkpointer import (
+    close_app_checkpointer,
+    init_app_checkpointer,
 )
 from app.observability import (
     configure_logging,
@@ -32,17 +37,21 @@ _logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Enforce v1.0 deployment guardrails on startup without altering worker count."""
+    """Enforce deployment guardrails and manage the shared PostgreSQL checkpointer pool."""
     validate_runtime_deployment(settings)
+    worker_count, _source = detect_configured_worker_count()
+    await init_app_checkpointer(settings)
     _logger.info(
-        "ResolveAI runtime initialized (env=%s, topology=%s, checkpoint_backend=%s, workers=1). "
-        "Note: multi-instance deployments cannot be reliably detected from inside a single process; "
-        "PostgreSQL-backed checkpoint persistence is required before horizontal or multi-worker scaling.",
+        "ResolveAI runtime initialized (env=%s, topology=%s, checkpoint_backend=%s, workers=%s).",
         settings.APP_ENV,
-        SUPPORTED_DEPLOYMENT_TOPOLOGY,
-        CHECKPOINT_BACKEND_TYPE,
+        get_deployment_topology(settings),
+        get_checkpoint_backend_type(settings),
+        worker_count,
     )
-    yield
+    try:
+        yield
+    finally:
+        await close_app_checkpointer()
 
 
 app = FastAPI(
