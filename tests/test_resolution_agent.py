@@ -811,9 +811,12 @@ async def test_return_rejection_validates_zero_refundable_balance_within_return_
     assert res.human_review_recommended is True
     assert res.proposal is not None
     assert res.proposal.resolution_type == ResolutionType.RETURN_REJECTION
-    assert (
-        res.proposal.rejection_or_escalation_reason
-        == "Already fully refunded (0 INR remaining refundable balance)."
+    assert llm.calls == 0
+    assert res.audit_metadata["fast_path"] == "deterministic_zero_balance_rejection"
+    assert res.audit_metadata["llm_skipped"] is True
+    assert res.proposal.rejection_or_escalation_reason == (
+        f"Order {order.id} has 0 INR remaining refundable balance "
+        "(captured=75000, refunded=75000)."
     )
     by_validator = {r.validator_name: r for r in res.deterministic_validations}
     assert by_validator["ReturnEligibilityService"].passed is True
@@ -1103,3 +1106,137 @@ async def test_approval_request_node_clears_stale_escalation_reason(
     assert out["workflow_status"] == WorkflowStatus.AWAITING_APPROVAL.value
     assert out["current_stage"] == WorkflowStage.AWAITING_APPROVAL.value
     assert out["escalation_reason"] is None
+
+
+@pytest.mark.anyio
+async def test_zero_balance_return_wording_uses_deterministic_rejection_fast_path(
+    db_session: Session,
+) -> None:
+    """Reproduces WF-001978: 'want to return' wording on an already-refunded order skips LLM."""
+    from app.schemas.risk_approval import RiskLevel, RiskReasonCode
+    from app.services.risk_assessment_service import RiskAssessmentService
+
+    repos = create_repository_bundle(db_session)
+    customer, order, item, payment = _seed_order(
+        db_session,
+        delivered_days_ago=12,
+        paid_minor=75000,
+        refunded_minor=75000,
+        email="wf1978.return@example.com",
+        payment_ref="pay_wf1978_1",
+    )
+    payment.status = PaymentStatus.REFUNDED
+    db_session.flush()
+
+    req_text = "i dont like the color so i want to return"
+    inv = _make_investigation_result(customer.id, order.id, request_text=req_text)
+    pol = _make_mixed_return_refund_policy_result()
+    llm = _FakeResolutionLLM(AssertionError("LLM must not be called for zero-balance rejection"))
+    agent = ResolutionAgent(
+        llm,
+        eligibility_service=ReturnEligibilityService(repos),
+        refund_service=RefundCalculationService(repos),
+    )
+
+    res = await agent.run(
+        ResolutionAgentRequest(
+            customer_request=req_text,
+            investigation_result=inv,
+            policy_result=pol,
+            order_id=order.id,
+            selected_refund_items=[RefundItemRequest(order_item_id=item.id, quantity=1)],
+        ),
+        context=_ctx(customer.id),
+    )
+
+    assert llm.calls == 0
+    assert res.status == ResolutionStatus.VALIDATED
+    assert res.error is None
+    assert res.proposal is not None
+    assert res.proposal.resolution_type == ResolutionType.RETURN_REJECTION
+    assert res.proposal.executed is False
+    assert res.proposal.approved is False
+    assert res.proposal.estimated_refund_minor is None
+    assert res.proposal.supporting_facts == inv.verified_facts
+    assert "ineligible" in res.proposal.explanation.lower()
+    assert "0 INR remaining refundable balance" in res.proposal.explanation
+    assert "payment execution requires" not in res.proposal.explanation.lower()
+    assert res.audit_metadata == {
+        "fast_path": "deterministic_zero_balance_rejection",
+        "llm_skipped": True,
+    }
+
+    risk = RiskAssessmentService().assess(res, policy_result=pol)
+    assert risk.risk_level == RiskLevel.MEDIUM
+    assert RiskReasonCode.BUSINESS_VALIDATION_FAILED not in risk.reason_codes
+    assert RiskReasonCode.UNSUPPORTED_AUTO_ACTION_TYPE in risk.reason_codes
+
+
+@pytest.mark.anyio
+async def test_resolution_llm_grounding_retry_recovers_and_fails_closed_when_repeated() -> None:
+    inv = _make_investigation_result(1, 100)
+    pol = _make_policy_result(interpretation=PolicyEligibilityInterpretation.INELIGIBLE)
+    seen_messages: list[list] = []
+
+    def _recover_on_retry(messages, _schema):
+        seen_messages.append(messages)
+        if len(seen_messages) == 1:
+            return {
+                "resolution_type": "escalation",
+                "proposed_action": "Escalate",
+                "explanation": "Escalate for review.",
+                "supporting_facts": [
+                    "Order has zero remaining refundable balance across captured or partially refunded payments."
+                ],
+                "citation_chunk_ids": [101],
+            }
+        return {
+            "resolution_type": "escalation",
+            "proposed_action": "Escalate",
+            "explanation": "Escalate for review.",
+            "supporting_facts": inv.verified_facts,
+            "citation_chunk_ids": [101],
+        }
+
+    llm_retry_ok = _FakeResolutionLLM(_recover_on_retry)
+    res_ok = await ResolutionAgent(llm_retry_ok).run(
+        ResolutionAgentRequest(
+            customer_request=inv.original_request,
+            investigation_result=inv,
+            policy_result=pol,
+        ),
+        context=_ctx(1),
+    )
+    assert llm_retry_ok.calls == 2
+    assert res_ok.status == ResolutionStatus.REQUIRES_HUMAN_REVIEW
+    assert res_ok.proposal is not None
+    assert res_ok.proposal.supporting_facts == inv.verified_facts
+    assert res_ok.audit_metadata["llm_attempts"] == 2
+    assert (
+        "Copy supporting_facts verbatim from the VERIFIED INVESTIGATION FACTS list ONLY"
+        in seen_messages[0][1].content
+    )
+    assert "Do NOT copy lines from POLICY ASSESSMENTS" in seen_messages[0][1].content
+    assert "VALIDATION ERROR (invalid_fact)" in seen_messages[1][-1].content
+
+    llm_still_bad = _FakeResolutionLLM(
+        {
+            "resolution_type": "escalation",
+            "proposed_action": "Escalate",
+            "explanation": "Escalate for review.",
+            "supporting_facts": ["Never in investigation result."],
+            "citation_chunk_ids": [101],
+        }
+    )
+    res_fail = await ResolutionAgent(llm_still_bad).run(
+        ResolutionAgentRequest(
+            customer_request=inv.original_request,
+            investigation_result=inv,
+            policy_result=pol,
+        ),
+        context=_ctx(1),
+    )
+    assert llm_still_bad.calls == 2
+    assert res_fail.status == ResolutionStatus.FAILED
+    assert res_fail.error is not None
+    assert res_fail.error.code == ResolutionErrorCode.INVALID_FACT

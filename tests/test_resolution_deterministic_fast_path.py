@@ -350,7 +350,9 @@ async def test_missing_or_invalid_policy_evidence_fails_closed(db_session: Sessi
         ),
         context=create_trusted_customer_context(cust.id, auth_source="test", authenticated=True),
     )
-    assert llm.call_count == 1
+    assert llm.call_count == 2
+    assert res_no_cit.error is not None
+    assert res_no_cit.error.code == ResolutionErrorCode.INVALID_CITATION
     assert res_no_cit.proposal is None or res_no_cit.proposal.resolution_type != ResolutionType.REFUND
 
 

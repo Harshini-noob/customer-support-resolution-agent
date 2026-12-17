@@ -368,7 +368,12 @@ def test_customer_profile_and_scoped_orders(api_env: dict) -> None:
     orders_a = client.get("/api/v1/customer/orders?limit=1&offset=0", headers=headers_a)
     assert orders_a.status_code == 200
     assert len(orders_a.json()["orders"]) == 1
-    first_order = orders_a.json()["orders"][0]
+    assert orders_a.json()["orders"][0]["order_id"] == api_env["order_a2"].id
+
+    older_orders_a = client.get("/api/v1/customer/orders?limit=1&offset=1", headers=headers_a)
+    assert older_orders_a.status_code == 200
+    assert len(older_orders_a.json()["orders"]) == 1
+    first_order = older_orders_a.json()["orders"][0]
     assert first_order["order_id"] == api_env["order_a1"].id
     assert len(first_order["items"]) == 1
     assert set(first_order["items"][0].keys()) == {

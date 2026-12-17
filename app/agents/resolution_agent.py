@@ -53,6 +53,10 @@ _EXPLICIT_REFUND_INTENT_RE = re.compile(
     r"\b(refund|money\s+back|reimburse|reimbursement)\b",
     re.IGNORECASE,
 )
+_RETURN_OR_REFUND_INTENT_RE = re.compile(
+    r"\b(return|returns|returning|refund|refunds|money\s+back|reimburse|reimbursement)\b",
+    re.IGNORECASE,
+)
 _AMBIGUOUS_OR_NON_REFUND_INTENT_RE = re.compile(
     r"\b(replace|replacement|exchange|swap|cancel|cancellation|repair|warranty|"
     r"store\s+credit|voucher|gift\s+card|partial\s+or\s+full|not\s+sure|maybe|either)\b",
@@ -93,8 +97,9 @@ _SYSTEM_PROMPT = (
     "Based ONLY on the verified investigation facts and verified policy assessment "
     "provided below, propose the most appropriate resolution type from the permitted list.\n"
     "CRITICAL RULES:\n"
-    "1. Every entry in supporting_facts MUST be copied verbatim from the supplied "
-    "VERIFIED INVESTIGATION FACTS.\n"
+    "1. Every entry in supporting_facts MUST be copied character-for-character from the "
+    "VERIFIED INVESTIGATION FACTS section ONLY — NEVER copy sentences from POLICY ASSESSMENTS "
+    "or VERIFIED POLICY CITATIONS, and NEVER paraphrase or alter punctuation.\n"
     "2. Every entry in citation_chunk_ids MUST be an integer chunk_id from the supplied "
     "VERIFIED POLICY CITATIONS.\n"
     "3. Never invent order IDs, amounts, policy IDs, or facts.\n"
@@ -112,8 +117,17 @@ class _LLMResolutionPayload(BaseModel):
     resolution_type: ResolutionType
     proposed_action: str = Field(min_length=1)
     explanation: str = Field(min_length=1)
-    supporting_facts: list[str] = Field(default_factory=list)
-    citation_chunk_ids: list[int] = Field(default_factory=list)
+    supporting_facts: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Exact character-for-character strings copied ONLY from VERIFIED INVESTIGATION FACTS. "
+            "Never copy sentences from POLICY ASSESSMENTS or paraphrase."
+        ),
+    )
+    citation_chunk_ids: list[int] = Field(
+        default_factory=list,
+        description="Integer chunk_id values from VERIFIED POLICY CITATIONS.",
+    )
     required_conditions: list[str] = Field(default_factory=list)
     missing_information: list[str] = Field(default_factory=list)
     human_review_recommended: bool = True
@@ -211,6 +225,8 @@ class ResolutionAgent:
         return (
             f"CUSTOMER REQUEST:\n{request.customer_request}\n\n"
             f"TARGET ORDER ID: {order_id if order_id is not None else 'Unknown'}\n\n"
+            "Copy supporting_facts verbatim from the VERIFIED INVESTIGATION FACTS list ONLY. "
+            "Do NOT copy lines from POLICY ASSESSMENTS or VERIFIED POLICY CITATIONS.\n\n"
             f"VERIFIED INVESTIGATION FACTS:\n{facts_block}\n\n"
             f"POLICY ASSESSMENTS:\n{assessments_block}\n\n"
             f"VERIFIED POLICY CITATIONS:\n{citations_block}\n\n"
@@ -1117,6 +1133,206 @@ class ResolutionAgent:
             },
         )
 
+    def _check_zero_balance_rejection_fast_path_eligibility(
+        self,
+        request: ResolutionAgentRequest,
+        permitted: set[ResolutionType],
+        order_id: int | None,
+    ) -> bool:
+        """Return True when a verified ineligible POL-REF-001 rejection can bypass the LLM."""
+        if (
+            self._eligibility_service is None
+            or self._refund_service is None
+            or order_id is None
+            or order_id <= 0
+        ):
+            return False
+        if ResolutionType.RETURN_REJECTION not in permitted:
+            return False
+
+        inv = request.investigation_result
+        if (
+            inv.status != AgentStatus.COMPLETED
+            or inv.needs_escalation
+            or not inv.verified_facts
+            or not inv.evidence_references
+        ):
+            return False
+
+        req_text = request.customer_request
+        if not request.selected_refund_items and not _RETURN_OR_REFUND_INTENT_RE.search(
+            req_text
+        ):
+            return False
+        if _AMBIGUOUS_OR_NON_REFUND_INTENT_RE.search(req_text):
+            return False
+        if _SPECIAL_CIRCUMSTANCES_RE.search(req_text):
+            return False
+        mentioned_orders = _ORDER_REF_RE.findall(req_text)
+        if any(int(oid) != order_id for oid in mentioned_orders):
+            return False
+        if request.selected_refund_items:
+            selected_item_ids = {
+                item.order_item_id for item in request.selected_refund_items
+            }
+            mentioned_items = _ITEM_REF_RE.findall(req_text)
+            if any(int(iid) not in selected_item_ids for iid in mentioned_items):
+                return False
+
+        facts_text = " ".join(inv.verified_facts)
+        if not re.search(
+            rf"\b(?:target\s+)?order\s*#?\s*{order_id}\b", facts_text, re.IGNORECASE
+        ):
+            return False
+
+        pol = request.policy_result
+        if (
+            pol.status != PolicyAgentStatus.ASSESSED
+            or pol.human_review_recommended
+            or pol.conflicting_evidence
+            or pol.missing_information
+            or not pol.supporting_citations
+            or not pol.assessments
+        ):
+            return False
+        if any(
+            a.applicable
+            and a.eligibility_interpretation == PolicyEligibilityInterpretation.UNDETERMINED
+            for a in pol.assessments
+        ):
+            return False
+        return any(
+            a.applicable
+            and a.policy_id == "POL-REF-001"
+            and a.eligibility_interpretation == PolicyEligibilityInterpretation.INELIGIBLE
+            for a in pol.assessments
+        )
+
+    def _try_deterministic_zero_balance_rejection_fast_path(
+        self,
+        *,
+        request: ResolutionAgentRequest,
+        customer_id: int,
+        order_id: int | None,
+        permitted: set[ResolutionType],
+        evidence_refs: list[ToolInvocationAudit],
+    ) -> ResolutionAgentResult | None:
+        """Build a grounded, non-executable RETURN_REJECTION when zero balance is verified."""
+        if not self._check_zero_balance_rejection_fast_path_eligibility(
+            request, permitted, order_id
+        ):
+            return None
+
+        assert order_id is not None
+        (
+            det_status,
+            det_records,
+            _refund_minor,
+            _refund_currency,
+            human_review,
+            det_err,
+        ) = self._run_deterministic_validation(
+            resolution_type=ResolutionType.RETURN_REJECTION,
+            customer_id=customer_id,
+            order_id=order_id,
+            request=request,
+        )
+        if det_status != ResolutionStatus.VALIDATED or det_err is not None:
+            return None
+
+        zero_balance_record = next(
+            (
+                r
+                for r in det_records
+                if r.passed and r.reason_code == "no_remaining_refundable_balance"
+            ),
+            None,
+        )
+        item_refunded_record = next(
+            (
+                r
+                for r in det_records
+                if r.passed and r.reason_code == "item_already_refunded"
+            ),
+            None,
+        )
+        if zero_balance_record is None and item_refunded_record is None:
+            return None
+
+        elig_record = next(
+            (r for r in det_records if r.validator_name == "ReturnEligibilityService"),
+            None,
+        )
+        if zero_balance_record is not None:
+            reason_msg = zero_balance_record.message
+            proposed_action = (
+                f"Reject refund request for order #{order_id} "
+                "(no remaining refundable balance)."
+            )
+            tail = (
+                "Because no refundable balance remains, this refund request is ineligible "
+                "and no payment action will be executed."
+            )
+        else:
+            assert item_refunded_record is not None
+            reason_msg = item_refunded_record.message
+            proposed_action = (
+                f"Reject repeat refund request for order #{order_id} "
+                "(selected item already refunded)."
+            )
+            tail = (
+                "Because the selected item quantity has already been refunded, this repeat "
+                "refund request is ineligible and no payment action will be executed."
+            )
+
+        explanation_parts = []
+        if elig_record is not None:
+            explanation_parts.append(elig_record.message)
+        explanation_parts.append(reason_msg)
+        explanation_parts.append(tail)
+        explanation = " ".join(explanation_parts)
+
+        facts = list(dict.fromkeys(request.investigation_result.verified_facts))
+        citations = list(request.policy_result.supporting_citations)
+        policy_ids = sorted({a.policy_id for a in request.policy_result.assessments})
+        policy_versions = sorted({c.policy_version for c in citations})
+
+        proposal = ResolutionProposal(
+            resolution_type=ResolutionType.RETURN_REJECTION,
+            proposed_action=proposed_action,
+            explanation=explanation,
+            supporting_facts=facts,
+            supporting_citations=citations,
+            applicable_policy_ids=policy_ids,
+            applicable_policy_versions=policy_versions,
+            required_conditions=[
+                "Non-executable rejection proposal; no external payment action will be performed."
+            ],
+            missing_information=[],
+            estimated_refund_minor=None,
+            currency=None,
+            validation_status=ResolutionStatus.VALIDATED,
+            human_review_recommended=human_review,
+            rejection_or_escalation_reason=reason_msg,
+            executed=False,
+            approved=False,
+        )
+
+        return ResolutionAgentResult(
+            customer_id=customer_id,
+            order_id=order_id,
+            status=ResolutionStatus.VALIDATED,
+            proposal=proposal,
+            deterministic_validations=det_records,
+            supporting_evidence_references=evidence_refs,
+            human_review_recommended=human_review,
+            error=None,
+            audit_metadata={
+                "fast_path": "deterministic_zero_balance_rejection",
+                "llm_skipped": True,
+            },
+        )
+
     @staticmethod
     def _evaluate_damaged_item_escalation_evidence(
         request: ResolutionAgentRequest,
@@ -1680,6 +1896,18 @@ class ResolutionAgent:
         if no_action_fast_path is not None:
             return no_action_fast_path
 
+        zero_balance_rejection_fast_path = (
+            self._try_deterministic_zero_balance_rejection_fast_path(
+                request=request,
+                customer_id=customer_id,
+                order_id=order_id,
+                permitted=permitted,
+                evidence_refs=evidence_refs,
+            )
+        )
+        if zero_balance_rejection_fast_path is not None:
+            return zero_balance_rejection_fast_path
+
         if (
             request.policy_result.status == PolicyAgentStatus.ASSESSED
             and not request.policy_result.human_review_recommended
@@ -1726,59 +1954,101 @@ class ResolutionAgent:
             keep_alive=self._config.keep_alive,
         )
 
-        try:
-            structured = await self._llm.generate_structured(
-                [
-                    LLMMessage(role=LLMMessageRole.SYSTEM, content=_SYSTEM_PROMPT),
-                    LLMMessage(role=LLMMessageRole.USER, content=prompt),
-                ],
-                _LLMResolutionPayload,
-                config=gen_config,
-                max_retries=self._config.structured_max_retries,
+        messages = [
+            LLMMessage(role=LLMMessageRole.SYSTEM, content=_SYSTEM_PROMPT),
+            LLMMessage(role=LLMMessageRole.USER, content=prompt),
+        ]
+        structured = None
+        payload = None
+        facts: list[str] = []
+        citations: list[PolicyCitation] = []
+        grounding_err: ResolutionAgentError | None = None
+        total_attempts = 0
+        for grounding_attempt in range(2):
+            try:
+                structured = await self._llm.generate_structured(
+                    messages,
+                    _LLMResolutionPayload,
+                    config=gen_config,
+                    max_retries=self._config.structured_max_retries,
+                )
+            except (
+                LLMProviderUnavailableError,
+                LLMTimeoutError,
+                LLMModelNotFoundError,
+            ) as exc:
+                logger.warning("ResolutionAgent LLM unavailable (%s).", exc.__class__.__name__)
+                return ResolutionAgentResult(
+                    customer_id=customer_id,
+                    order_id=order_id,
+                    status=ResolutionStatus.FAILED,
+                    supporting_evidence_references=evidence_refs,
+                    human_review_recommended=True,
+                    error=ResolutionAgentError(
+                        code=ResolutionErrorCode.PROVIDER_UNAVAILABLE,
+                        message="LLM provider is unavailable for resolution proposal.",
+                    ),
+                )
+            except (LLMStructuredOutputError, LLMInvalidResponseError, LLMProviderError) as exc:
+                logger.warning(
+                    "ResolutionAgent structured output failed (%s).",
+                    exc.__class__.__name__,
+                )
+                return ResolutionAgentResult(
+                    customer_id=customer_id,
+                    order_id=order_id,
+                    status=ResolutionStatus.FAILED,
+                    supporting_evidence_references=evidence_refs,
+                    human_review_recommended=True,
+                    error=ResolutionAgentError(
+                        code=ResolutionErrorCode.MALFORMED_STRUCTURED_OUTPUT,
+                        message="Model failed to produce valid structured resolution output.",
+                    ),
+                )
+
+            total_attempts += structured.attempts
+            payload = structured.parsed
+            facts, citations, grounding_err = self._validate_facts_and_citations(
+                payload, request.investigation_result, request.policy_result
             )
-        except (
-            LLMProviderUnavailableError,
-            LLMTimeoutError,
-            LLMModelNotFoundError,
-        ) as exc:
-            logger.warning("ResolutionAgent LLM unavailable (%s).", exc.__class__.__name__)
+            if grounding_err is None:
+                break
+            if grounding_attempt == 0 and grounding_err.code in (
+                ResolutionErrorCode.INVALID_FACT,
+                ResolutionErrorCode.INVALID_CITATION,
+            ):
+                logger.info(
+                    "ResolutionAgent retrying once after grounding validation failure (%s).",
+                    grounding_err.code.value,
+                )
+                messages = [
+                    *messages,
+                    LLMMessage(
+                        role=LLMMessageRole.USER,
+                        content=(
+                            f"VALIDATION ERROR ({grounding_err.code.value}): {grounding_err.message} "
+                            "Retry once: copy every supporting_facts item character-for-character "
+                            "ONLY from VERIFIED INVESTIGATION FACTS (never from POLICY ASSESSMENTS "
+                            "or VERIFIED POLICY CITATIONS), and use only integer chunk_id values "
+                            "listed under VERIFIED POLICY CITATIONS."
+                        ),
+                    ),
+                ]
+                continue
+            break
+
+        if grounding_err is not None or structured is None or payload is None:
             return ResolutionAgentResult(
                 customer_id=customer_id,
                 order_id=order_id,
                 status=ResolutionStatus.FAILED,
                 supporting_evidence_references=evidence_refs,
                 human_review_recommended=True,
-                error=ResolutionAgentError(
-                    code=ResolutionErrorCode.PROVIDER_UNAVAILABLE,
-                    message="LLM provider is unavailable for resolution proposal.",
-                ),
-            )
-        except (LLMStructuredOutputError, LLMInvalidResponseError, LLMProviderError) as exc:
-            logger.warning("ResolutionAgent structured output failed (%s).", exc.__class__.__name__)
-            return ResolutionAgentResult(
-                customer_id=customer_id,
-                order_id=order_id,
-                status=ResolutionStatus.FAILED,
-                supporting_evidence_references=evidence_refs,
-                human_review_recommended=True,
-                error=ResolutionAgentError(
+                error=grounding_err
+                or ResolutionAgentError(
                     code=ResolutionErrorCode.MALFORMED_STRUCTURED_OUTPUT,
                     message="Model failed to produce valid structured resolution output.",
                 ),
-            )
-
-        payload = structured.parsed
-        facts, citations, grounding_err = self._validate_facts_and_citations(
-            payload, request.investigation_result, request.policy_result
-        )
-        if grounding_err is not None:
-            return ResolutionAgentResult(
-                customer_id=customer_id,
-                order_id=order_id,
-                status=ResolutionStatus.FAILED,
-                supporting_evidence_references=evidence_refs,
-                human_review_recommended=True,
-                error=grounding_err,
             )
 
         if payload.resolution_type not in permitted:
@@ -1851,6 +2121,6 @@ class ResolutionAgent:
             audit_metadata={
                 "llm_provider": structured.provider,
                 "llm_model": structured.model,
-                "llm_attempts": structured.attempts,
+                "llm_attempts": total_attempts,
             },
         )
