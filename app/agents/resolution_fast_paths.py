@@ -57,6 +57,7 @@ from app.agents.resolution_constants import (
     _ORDER_REF_RE,
     _RETURN_OR_REFUND_INTENT_RE,
     _SPECIAL_CIRCUMSTANCES_RE,
+    is_informational_status_inquiry,
 )
 
 
@@ -254,21 +255,11 @@ class ResolutionFastPathMixin:
             return False
 
         req_text = request.customer_request
-        if not _INFORMATIONAL_STATUS_INTENT_RE.search(req_text):
-            return False
-        if _EXPLICIT_REFUND_INTENT_RE.search(req_text):
-            return False
-        if _AMBIGUOUS_OR_NON_REFUND_INTENT_RE.search(req_text):
-            return False
-        if _SPECIAL_CIRCUMSTANCES_RE.search(req_text):
-            return False
-        if _NO_ACTION_DISQUALIFIER_RE.search(req_text):
+        if not is_informational_status_inquiry(req_text):
             return False
 
         mentioned_orders = _ORDER_REF_RE.findall(req_text)
         if any(int(oid) != order_id for oid in mentioned_orders):
-            return False
-        if _ITEM_REF_RE.search(req_text):
             return False
 
         facts_text = " ".join(inv.verified_facts)

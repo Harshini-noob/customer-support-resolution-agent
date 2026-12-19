@@ -448,3 +448,49 @@ async def test_indecision_workflow_returns_needs_information_without_escalation_
     assert res.execution_result is None
     assert res.policy_result is not None
     assert len(res.policy_result.supporting_citations) >= 1
+
+
+class _ForbiddenRegistry(ToolRegistry):
+    """Any policy retrieval attempt fails the test."""
+
+    def __init__(self) -> None:
+        super().__init__(require_trusted_context=False)
+
+    def invoke(self, *args: Any, **kwargs: Any) -> Any:  # pragma: no cover - must not run
+        raise AssertionError("Policy retrieval must not run for an order-status inquiry")
+
+
+@pytest.mark.anyio
+async def test_order_status_inquiry_skips_retrieval_and_llm() -> None:
+    llm = _ForbiddenLLM()
+    agent = PolicyAgent(llm, _ForbiddenRegistry())
+    res = await agent.run(
+        PolicyAgentRequest(
+            customer_request="Where is my order #1? What is the delivery status?",
+            investigation_result=_inv_ok(1, "Where is my order #1?"),
+        )
+    )
+    assert llm.calls == 0
+    assert res.status == PolicyAgentStatus.ASSESSED
+    assert res.assessments == []
+    assert res.human_review_recommended is False
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("text", "extra"),
+    [
+        ("What is the status of my order #1? I want a refund.", {}),
+        ("Where is my order #1?", {"requested_categories": ["refund"]}),
+        ("Where is my order #2?", {}),  # order not in verified facts
+        ("Where is my order #1? It never arrived and I want to dispute it.", {}),
+        ("My order #1 arrived damaged, where is my order status?", {}),
+    ],
+)
+async def test_order_status_short_circuit_does_not_apply_to_action_requests(
+    text: str, extra: dict[str, Any]
+) -> None:
+    req = PolicyAgentRequest(
+        customer_request=text, investigation_result=_inv_ok(1, text), **extra
+    )
+    assert PolicyAgent._informational_status_short_circuit(req) is None

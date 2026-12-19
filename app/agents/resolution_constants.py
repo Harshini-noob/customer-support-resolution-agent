@@ -89,3 +89,18 @@ class _LLMResolutionPayload(BaseModel):
     missing_information: list[str] = Field(default_factory=list)
     human_review_recommended: bool = True
     rejection_or_escalation_reason: str | None = None
+
+
+def is_informational_status_inquiry(customer_request: str) -> bool:
+    """True for a plain order-status/tracking question with no action, dispute or
+    special-circumstance language. Shared by the policy short-circuit and the resolution
+    NO_ACTION fast path so both stages apply exactly the same text rule."""
+    text = customer_request or ""
+    return bool(
+        _INFORMATIONAL_STATUS_INTENT_RE.search(text)
+        and not _EXPLICIT_REFUND_INTENT_RE.search(text)
+        and not _AMBIGUOUS_OR_NON_REFUND_INTENT_RE.search(text)
+        and not _SPECIAL_CIRCUMSTANCES_RE.search(text)
+        and not _NO_ACTION_DISQUALIFIER_RE.search(text)
+        and not _ITEM_REF_RE.search(text)
+    )

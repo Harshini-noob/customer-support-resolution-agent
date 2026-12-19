@@ -558,3 +558,67 @@ async def test_e2e_workflow_policy_and_resolution_zero_llm_reaches_awaiting_appr
         select(AuditEvent).where(AuditEvent.workflow_id == out.thread_id)
     ).all()
     assert not any("execution" in a.event_type for a in audits)
+
+
+@pytest.mark.anyio
+async def test_refund_vs_replacement_indecision_asks_customer_even_with_selected_items(
+    db_session: Session,
+) -> None:
+    """Selecting line items in the form does not resolve an explicit refund-vs-replacement
+    indecision: the result must be a deterministic NEEDS_INFORMATION with zero LLM calls
+    and no refund amount."""
+    cust, order, item = _seed_order(db_session)
+    repos = create_repository_bundle(db_session)
+    req_text = (
+        f"My monitor from order #{order.id} arrived fine but I'm not sure whether I want "
+        "a refund or a replacement."
+    )
+    policy = _make_assessed_policy()
+    policy = policy.model_copy(
+        update={
+            "assessments": [
+                policy.assessments[0],
+                policy.assessments[1].model_copy(
+                    update={
+                        "eligibility_interpretation": PolicyEligibilityInterpretation.UNDETERMINED,
+                        "explanation": "Customer has not yet selected whether they prefer a refund or a replacement.",
+                    }
+                ),
+            ],
+            "missing_information": [
+                "Customer has not yet chosen between a refund or a replacement; "
+                "please clarify preferred resolution."
+            ],
+        }
+    )
+    llm = _CountingResLLM(
+        _LLMResolutionPayload(
+            resolution_type=ResolutionType.REFUND,
+            proposed_action="should never be called",
+            explanation="should never be called",
+            supporting_facts=[],
+            citation_chunk_ids=[],
+            human_review_recommended=True,
+        )
+    )
+    agent = ResolutionAgent(
+        llm,
+        eligibility_service=ReturnEligibilityService(repos),
+        refund_service=RefundCalculationService(repos),
+    )
+    res = await agent.run(
+        ResolutionAgentRequest(
+            customer_request=req_text,
+            investigation_result=_make_inv(cust.id, order.id, req_text),
+            policy_result=policy,
+            order_id=order.id,
+            selected_refund_items=[RefundItemRequest(order_item_id=item.id, quantity=1)],
+        ),
+        context=create_trusted_customer_context(cust.id, auth_source="test", authenticated=True),
+    )
+    assert llm.call_count == 0
+    assert res.status == ResolutionStatus.NEEDS_INFORMATION
+    assert res.proposal is not None
+    assert res.proposal.resolution_type == ResolutionType.REQUEST_INFORMATION
+    assert res.proposal.estimated_refund_minor is None
+    assert res.proposal.executed is False

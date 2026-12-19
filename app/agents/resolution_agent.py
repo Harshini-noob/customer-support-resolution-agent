@@ -995,7 +995,8 @@ class ResolutionAgent(ResolutionFastPathMixin, ResolutionDamagedEscalationMixin)
         if (
             request.policy_result.status == PolicyAgentStatus.ASSESSED
             and not request.policy_result.human_review_recommended
-            and not request.selected_refund_items
+            # Selected line items do not resolve the refund-vs-replacement choice; the policy
+            # stage only emits this marker for guarded, explicit customer indecision.
             and any(
                 "chosen between a refund or a replacement" in m.lower()
                 for m in request.policy_result.missing_information

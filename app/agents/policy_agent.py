@@ -42,6 +42,8 @@ from app.tools.registry import ToolRegistry
 from app.tools.schemas import PolicyEvidenceItem, RetrievePolicyEvidenceOutput, ToolStatus
 
 logger = logging.getLogger(__name__)
+from app.agents.resolution_constants import _ORDER_REF_RE, is_informational_status_inquiry
+from app.agents.schemas import AgentStatus
 from app.agents.policy_constants import (
     _CATEGORY_KEYWORDS,
     _DAMAGED_CIRCUMSTANCES_RE,
@@ -578,6 +580,44 @@ class PolicyAgent(PolicyDeterministicEvaluatorsMixin):
                     break
         return selected
 
+    @staticmethod
+    def _informational_status_short_circuit(
+        request: PolicyAgentRequest,
+    ) -> PolicyAgentResult | None:
+        """Skip retrieval and the LLM for a verified, plain order-status inquiry.
+
+        Such requests ask for no action, so no policy decision is needed; the resolution
+        stage then applies its deterministic NO_ACTION fast path (same text predicate).
+        Any category selection, refund context, escalation signal or reference to an
+        order not in the verified facts keeps the full policy path.
+        """
+        inv = request.investigation_result
+        if (
+            request.requested_categories
+            or request.refund_verification is not None
+            or inv is None
+            or inv.status != AgentStatus.COMPLETED
+            or inv.needs_escalation
+            or not inv.verified_facts
+            or not is_informational_status_inquiry(request.customer_request)
+        ):
+            return None
+        facts_text = " ".join(inv.verified_facts)
+        for oid in _ORDER_REF_RE.findall(request.customer_request):
+            if not re.search(rf"\border\s*#?\s*{int(oid)}\b", facts_text, re.IGNORECASE):
+                return None
+        return PolicyAgentResult(
+            status=PolicyAgentStatus.ASSESSED,
+            assessments=[],
+            supporting_citations=[],
+            missing_information=[],
+            conflicting_evidence=[],
+            uncertainty_explanation=(
+                "Informational order-status inquiry: no policy decision is required."
+            ),
+            human_review_recommended=False,
+        )
+
     async def run(
         self,
         request: PolicyAgentRequest,
@@ -597,6 +637,9 @@ class PolicyAgent(PolicyDeterministicEvaluatorsMixin):
             )
 
         facts = self._collect_investigation_facts(request)
+        informational = self._informational_status_short_circuit(request)
+        if informational is not None:
+            return informational
         if (
             cached_retrieval is not None
             and isinstance(cached_retrieval, PolicyRetrievalSnapshot)
