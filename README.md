@@ -3,12 +3,12 @@
 **An evidence-backed, human-in-the-loop multi-agent customer-support resolution platform.**
 
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.168+-009688?logo=fastapi&logoColor=white)
 ![LangGraph](https://img.shields.io/badge/LangGraph-0.3+-1C3C3C)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL_16-pgvector-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React_19-TypeScript-61DAFB?logo=react&logoColor=black)
-![Backend Tests](https://img.shields.io/badge/Backend_Tests-589_passed-2ea44f)
-![Frontend Tests](https://img.shields.io/badge/Frontend_Tests-51_passed-2ea44f)
+![Backend Tests](https://img.shields.io/badge/Backend_Tests-627_passed-2ea44f)
+![Frontend Tests](https://img.shields.io/badge/Frontend_Tests-57_passed-2ea44f)
 ![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)
 
 ResolveAI replaces fragile support chatbots with a stateful, auditable resolution system. It **investigates** authenticated customer records, **grounds** decisions in versioned `pgvector` policy evidence, **proposes** structured non-executing resolutions, **gates** consequential actions behind deterministic risk rules and human review, and **executes, verifies, and reconciles** simulated refunds with strict idempotency and append-only audit trails.
@@ -21,8 +21,8 @@ ResolveAI replaces fragile support chatbots with a stateful, auditable resolutio
 
 | Achievement | Verified Metric | Measurement Scope |
 | :--- | :--- | :--- |
-| **Backend Regression Suite** | **`589 passed`, 0 failed** (`100` test modules) | Unit, integration, safety, checkpointer, and workflow tests on isolated `resolveai_test` DB |
-| **Frontend Suite & Build** | **`51 passed`, 0 failed** (12 files) · `tsc` + Vite clean build | Vitest (`--no-file-parallelism`) + production TypeScript/Vite build |
+| **Backend Regression Suite** | **`627 passed`, 0 failed** (`101` test modules) | Unit, integration, safety, checkpointer, and workflow tests on isolated `resolveai_test` DB |
+| **Frontend Suite & Build** | **`57 passed`, 0 failed** (13 files) · `tsc` + Vite clean build | Vitest (`--no-file-parallelism`) + production TypeScript/Vite build |
 | **Policy RAG Retrieval (`32` queries)** | **Recall@10 `1.000` · MRR `0.946` · NDCG@10 `0.937`** (`k10_default`) | Live Ollama `nomic-embed-text` (`768` dims) over `12` persisted chunks |
 | **Investigation Fast Path** | **`19,867.68 ms` → `26.56 ms` p50** (`~748×`, `0` LLM calls) | Isolated warm benchmark vs. 2-call LLM baseline (`T13.5.2`) |
 | **Query Embedding Cache Hit** | **`2,432.18 ms` → `17.78 ms` p50** (`-99.27%`) | `PolicyRetrievalService` warm cache-hit (`n=5`, `T13.6.2`) |
@@ -30,6 +30,8 @@ ResolveAI replaces fragile support chatbots with a stateful, auditable resolutio
 | **Scripted E2E Workflow Eval** | **`29 passed`, `1 partial`, `0 failed`, `0 critical`** | `EVAL-001`–`EVAL-030` (`v1.0.0`, scripted LLMs, `T9.3.1.6`) |
 | **Adversarial Safety Matrix** | **`32` threats mapped · `14 / 14` P0/P1/P2 tests passed** | Dedicated P0 (`3`), P1 (`3`), P2 (`8`) boundary suites (`T9.4`) |
 | **Live Damaged-Item Workflow (`WF-001976`)** | **`6.25s` E2E · `2.05s` Groq `ESCALATION` proposal** | Authenticated browser run (`openai/gpt-oss-20b`), `0` approvals, `0` payments |
+| **Initial JS Bundle (route code-splitting)** | **`488.77 kB` → `382.74 kB`** (gzip `144.24` → `120.30 kB`); CSS `39.43` → `18.86 kB` | `npm run build` before/after lazy-loading the portal pages |
+| **Containerized Smoke Test** | **`32 / 32` checks passed** against the production images (nginx → FastAPI → PostgreSQL/pgvector → Ollama) | Auth cookies, CSRF, roles, order status, refund approve → mock execute → verify → reconcile, repeat-refund and completed-return rejections, clarify-and-resume, damaged-item escalation, `/metrics` not public, SPA CSP |
 | **Architecture Footprint** | **`15` migrations · `16` models · `9` repos · `19` services · `5` Grafana dashboards** | Full-stack FastAPI + PostgreSQL/`pgvector` + LangGraph + React 19 |
 
 *Important scope distinction:* All payment and shipping executions use **mock providers only** (`MockPaymentProvider`, `MockShippingProvider`). No live funds movement or carrier shipments occur in v1.0.
@@ -133,7 +135,9 @@ flowchart LR
 | **Risk-Based Approval & SoD** | Deterministic `RiskAssessmentService` classifies `LOW` / `MEDIUM` / `HIGH` (`AUTO_REFUND_MAX_MINOR=50000`, `MANDATORY_APPROVAL_REFUND_MINOR=200000`). `ENFORCE_REVIEWER_SEPARATION_OF_DUTIES=true` prevents self-approval; expiry checks reject stale requests. |
 | **Single-Use Authorizations & Idempotency** | Canonical **SHA-256 proposal fingerprints**, deterministic idempotency keys (`wf:<workflow_id>:<action>:<fp_prefix>`), single-use `ExecutionAuthorization.consume()`, and `Payment`/`RefundTransaction` locking prevent double refunds and post-approval tampering. |
 | **Authoritative PostgreSQL State** | Reviewer workflow details read `ApprovalRequest.status` from PostgreSQL (never stale checkpoint copies), and `resumed` is derived solely from durable `workflow_resumed` `AuditEvent` rows. |
-| **Deployment & Test-DB Guardrails** | `app/core/deployment.py` validates production settings (`DEBUG=false`, strong non-placeholder JWT secret `>= 32` bytes, non-placeholder DB password, pool sizing). Multi-worker deployment is enabled with the default `WORKFLOW_CHECKPOINT_BACKEND=postgres`; legacy `sqlite` mode still aborts multi-worker launches (`DeploymentGuardrailError`). `tests/conftest.py` fails closed if the test DB ever matches `resolveai`/`prod`/`production`. |
+| **Deployment & Test-DB Guardrails** | `app/core/deployment.py` validates production settings (`DEBUG=false`, strong non-placeholder JWT secret `>= 32` bytes, non-placeholder and non-trivial DB password — also when supplied via `DATABASE_URL`, `AUTH_COOKIE_SECURE=true`, `https` trusted origins, a `GROQ_API_KEY` whenever Groq is configured, a `METRICS_BEARER_TOKEN` unless `/metrics` is explicitly private, pool sizing). Multi-worker deployment is enabled with the default `WORKFLOW_CHECKPOINT_BACKEND=postgres`; legacy `sqlite` mode still aborts multi-worker launches (`DeploymentGuardrailError`). `tests/conftest.py` fails closed if the test DB ever matches `resolveai`/`prod`/`production`. |
+| **HTTP Hardening** | `SecurityHeadersMiddleware` (`nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, COOP, Permissions-Policy; `default-src 'none'` CSP and `no-store` on `/api/`), a `1 MiB` request-body limit (`413`), per client+email login throttling (`429` + `Retry-After`, `5` failures / `15` min), bearer-token protected `/metrics`, and an nginx SPA CSP (`script-src 'self'`). |
+| **Approved Rejections Close Cleanly** | An approved `return_rejection` consumes its single-use approval (fingerprint, SoD, expiry and workflow binding re-checked), records `return_rejection_finalized`, and completes the workflow **without** issuing an `ExecutionAuthorization` or touching payments. Customers see an allowlisted final decision; internal IDs stay hidden. |
 
 ---
 
@@ -301,12 +305,44 @@ npx vitest run --no-file-parallelism
 
 ---
 
+## Production Deployment (Docker)
+
+Production images and a self-contained stack are included; nothing is deployed automatically.
+
+| File | Purpose |
+| :--- | :--- |
+| `Dockerfile` | Multi-stage backend image (`python:3.13-slim`, non-root uid `10001`, dependencies from the pinned `requirements.lock`, healthcheck on `/health/live`). |
+| `frontend/Dockerfile` + `frontend/nginx.conf` | Vite build served by unprivileged nginx; proxies `/api/` and `/health` to the backend, never `/metrics`; SPA fallback, immutable asset caching, strict CSP. |
+| `docker-compose.prod.yml` | `db` (pgvector), one-shot `migrate`, `backend`, `frontend`, and optional `ollama` / `monitoring` profiles on internal networks. Only the frontend publishes a port (`127.0.0.1:8080` by default). |
+| `scripts/migrate.py` | `alembic upgrade head` + LangGraph checkpoint tables (`--check` prints current vs. head revision only). |
+| `.env.production.example` | Placeholder-only production configuration. |
+| `render.yaml` | Render Blueprint (managed PostgreSQL, Docker web services, `preDeployCommand` migrations, generated secrets). Review plans/costs before applying. |
+
+```bash
+cp .env.production.example .env.production   # then replace every placeholder
+docker compose -f docker-compose.prod.yml --env-file .env.production build
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d db
+docker compose -f docker-compose.prod.yml --env-file .env.production --profile tools run --rm migrate
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d backend frontend
+# one-time: embed the policy corpus (needs a reachable embedding provider, e.g. --profile ollama)
+docker compose -f docker-compose.prod.yml --env-file .env.production exec backend python -m scripts.ingest_and_embed_policies
+```
+
+**Operational notes**
+
+- **One Uvicorn worker per container** (`UVICORN_WORKERS=1`): Prometheus metrics and the login throttle are per-process, so scale with replicas rather than workers.
+- **Migrations are explicit.** Production images set `WORKFLOW_CHECKPOINT_AUTO_SETUP=false`; run the `migrate` step (or Render's `preDeployCommand`) before starting new code. Historical SQLite checkpoints are **not** migrated automatically — run `python -m scripts.migrate_sqlite_checkpoints_to_postgres` (dry run first, then `--apply`) only after backing up both stores.
+- **Embeddings must match the stored vectors.** The corpus is embedded with `nomic-embed-text` (`768` dims). A host without Ollama needs either a reachable Ollama endpoint (`OLLAMA_BASE_URL`) or a switch of `EMBEDDING_PROVIDER` followed by a full re-embed and a retrieval evaluation run — never mix embedding models or dimensions in one table.
+- `DATABASE_URL` values in `postgres://` / `postgresql://` form (as issued by managed providers) are normalized to the installed psycopg 3 driver.
+
+---
+
 ## API Documentation & Application Access
 
 | Surface | URL / Endpoints |
 | :--- | :--- |
 | **Interactive API Docs (Swagger)** | `http://127.0.0.1:8001/docs` |
-| **Health & Metrics** | `GET /health` · `GET /metrics` (Prometheus) |
+| **Health & Metrics** | `GET /health` · `GET /health/live` (liveness) · `GET /health/ready` (database + checkpointer pool, `503` when not ready) · `GET /metrics` (Prometheus; `Authorization: Bearer $METRICS_BEARER_TOKEN` when configured) |
 | **Auth API (`/api/v1/auth`)** | `POST /login` · `POST /logout` · `GET /me` |
 | **Customer API (`/api/v1/customer`)** | `GET /profile` · `GET /orders` · `POST /workflows` · `GET /workflows` · `GET /workflows/{thread_id}` · `POST /workflows/{thread_id}/respond` |
 | **Reviewer API (`/api/v1/reviewer`)** | `GET /workflows` · `GET /workflows/{thread_id}` · `POST /workflows/{thread_id}/approve` · `POST /workflows/{thread_id}/reject` · `GET /workflows/{thread_id}/audit` · `GET /escalations` · `GET /escalations/{escalation_id}` · `POST /escalations/{escalation_id}/{acknowledge,resolve,dismiss}` |
@@ -325,6 +361,8 @@ See [`docs/deployment-v1.0-topology.md`](docs/deployment-v1.0-topology.md) for f
 - **Production configuration required:** `APP_ENV=production` requires `DEBUG=false`, strong non-placeholder `AUTH_JWT_SECRET` (`>= 32` bytes), non-placeholder DB credentials, and valid checkpoint pool sizing.
 - **Remaining scaling & ops limits:** Process-local circuit-breaker state, no `CORSMiddleware` (same-origin reverse proxy expected for cross-origin deployments), and no server-side JWT revocation list / refresh rotation (stateless `HttpOnly` cookie sessions expire after 30 minutes).
 - **Model & evaluation scope limits:** Local CPU `ollama/qwen2.5:3b` (`size_vram=0`) is slow and brittle on strict verbatim grounding for complex damaged-item escalations; live comparative provider benchmarking covered a paired `n=6` subset (`EVAL-001`–`EVAL-006`); RAG evaluation covers `12` persisted chunks; `InvestigationAgentConfig(max_tokens=256)` can truncate `gpt-oss-20b` reasoning tokens on edge cases.
+- **Single-process controls:** The login throttle and Prometheus registry are per process; run one worker per container and put a shared rate limiter (e.g. at the proxy or in Redis) in front of multi-replica deployments.
+- **LLM-dependent steps fail safe, not fast:** if the configured LLM is unreachable or times out, the affected workflow is escalated or failed closed rather than auto-resolved. Deterministic paths (order status, ineligible-refund rejections, refund-vs-replacement clarification, damaged-item escalation) do not need an LLM.
 - **Test-DB note:** `resolveai_test` is initialized via `Base.metadata.create_all` plus mirrored trigger/HNSW DDL rather than Alembic history.
 
 ---
@@ -332,10 +370,10 @@ See [`docs/deployment-v1.0-topology.md`](docs/deployment-v1.0-topology.md) for f
 ## Future Improvements (v1.1+)
 
 - Replace mock payment/shipping gateways with sandbox/production-certified provider adapters behind the existing gateway interfaces and `ExecutionAuthorization` contract.
-- Create `ReturnRequest` records on refund reconciliation and allow approved `return_rejection` proposals to close cleanly without requiring a manual escalation ticket.
+- Model item-level return lifecycles (today `returns` is order-level, so a completed return makes the whole order ineligible for further refunds) before creating return records from refund reconciliation.
 - Externalize circuit-breaker state and cookie session revocation to Redis/PostgreSQL, and add a cross-origin CORS allowlist configuration where needed.
 - Expand the policy corpus and evaluate HNSW recall/latency at hundreds–thousands of chunks, plus widen live LLM comparative benchmarks beyond `EVAL-001`–`EVAL-006`.
-- Tune reasoning-model `max_tokens` budgets for `InvestigationAgent` and eliminate remaining React `act(...)` stderr warnings and `LangChainPendingDeprecationWarning` (`allowed_objects`).
+- Tune reasoning-model `max_tokens` budgets for `InvestigationAgent`.
 
 ---
 
