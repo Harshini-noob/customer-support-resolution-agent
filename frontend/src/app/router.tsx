@@ -1,19 +1,72 @@
+import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { CustomerLayout } from "@/app/layouts/CustomerLayout";
 import { PublicLayout } from "@/app/layouts/PublicLayout";
 import { ReviewerLayout } from "@/app/layouts/ReviewerLayout";
+import { LoadingState } from "@/components";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { ProtectedRouteBoundary } from "@/features/auth/ProtectedRouteBoundary";
-import { CustomerDashboardPage } from "@/features/customer/CustomerDashboardPage";
-import { CustomerNewRequestPage } from "@/features/customer/CustomerNewRequestPage";
-import { CustomerRequestDetailPage } from "@/features/customer/CustomerRequestDetailPage";
-import { CustomerRequestsPage } from "@/features/customer/CustomerRequestsPage";
-import { ReviewerAuditPage } from "@/features/reviewer/ReviewerAuditPage";
-import { ReviewerDashboardPage } from "@/features/reviewer/ReviewerDashboardPage";
-import { ReviewerEscalationDetailPage } from "@/features/reviewer/ReviewerEscalationDetailPage";
-import { ReviewerEscalationsPage } from "@/features/reviewer/ReviewerEscalationsPage";
-import { ReviewerQueuePage } from "@/features/reviewer/ReviewerQueuePage";
-import { ReviewerWorkflowDetailPage } from "@/features/reviewer/ReviewerWorkflowDetailPage";
+
+// Route-level code splitting: workspace pages are loaded on demand so the
+// login screen does not pay for the customer and reviewer feature code.
+const CustomerDashboardPage = lazy(() =>
+  import("@/features/customer/CustomerDashboardPage").then((m) => ({
+    default: m.CustomerDashboardPage,
+  })),
+);
+const CustomerNewRequestPage = lazy(() =>
+  import("@/features/customer/CustomerNewRequestPage").then((m) => ({
+    default: m.CustomerNewRequestPage,
+  })),
+);
+const CustomerRequestDetailPage = lazy(() =>
+  import("@/features/customer/CustomerRequestDetailPage").then((m) => ({
+    default: m.CustomerRequestDetailPage,
+  })),
+);
+const CustomerRequestsPage = lazy(() =>
+  import("@/features/customer/CustomerRequestsPage").then((m) => ({
+    default: m.CustomerRequestsPage,
+  })),
+);
+const ReviewerAuditPage = lazy(() =>
+  import("@/features/reviewer/ReviewerAuditPage").then((m) => ({
+    default: m.ReviewerAuditPage,
+  })),
+);
+const ReviewerDashboardPage = lazy(() =>
+  import("@/features/reviewer/ReviewerDashboardPage").then((m) => ({
+    default: m.ReviewerDashboardPage,
+  })),
+);
+const ReviewerEscalationDetailPage = lazy(() =>
+  import("@/features/reviewer/ReviewerEscalationDetailPage").then((m) => ({
+    default: m.ReviewerEscalationDetailPage,
+  })),
+);
+const ReviewerEscalationsPage = lazy(() =>
+  import("@/features/reviewer/ReviewerEscalationsPage").then((m) => ({
+    default: m.ReviewerEscalationsPage,
+  })),
+);
+const ReviewerQueuePage = lazy(() =>
+  import("@/features/reviewer/ReviewerQueuePage").then((m) => ({
+    default: m.ReviewerQueuePage,
+  })),
+);
+const ReviewerWorkflowDetailPage = lazy(() =>
+  import("@/features/reviewer/ReviewerWorkflowDetailPage").then((m) => ({
+    default: m.ReviewerWorkflowDetailPage,
+  })),
+);
+
+function page(Component: LazyExoticComponent<ComponentType>) {
+  return (
+    <Suspense fallback={<LoadingState label="Loading page..." />}>
+      <Component />
+    </Suspense>
+  );
+}
 
 export const router = createBrowserRouter([
   {
@@ -39,19 +92,19 @@ export const router = createBrowserRouter([
     children: [
       {
         index: true,
-        element: <CustomerDashboardPage />,
+        element: page(CustomerDashboardPage),
       },
       {
         path: "requests",
-        element: <CustomerRequestsPage />,
+        element: page(CustomerRequestsPage),
       },
       {
         path: "requests/new",
-        element: <CustomerNewRequestPage />,
+        element: page(CustomerNewRequestPage),
       },
       {
         path: "requests/:threadId",
-        element: <CustomerRequestDetailPage />,
+        element: page(CustomerRequestDetailPage),
       },
     ],
   },
@@ -65,27 +118,27 @@ export const router = createBrowserRouter([
     children: [
       {
         index: true,
-        element: <ReviewerDashboardPage />,
+        element: page(ReviewerDashboardPage),
       },
       {
         path: "queue",
-        element: <ReviewerQueuePage />,
+        element: page(ReviewerQueuePage),
       },
       {
         path: "escalations",
-        element: <ReviewerEscalationsPage />,
+        element: page(ReviewerEscalationsPage),
       },
       {
         path: "escalations/:escalationId",
-        element: <ReviewerEscalationDetailPage />,
+        element: page(ReviewerEscalationDetailPage),
       },
       {
         path: "workflows/:threadId",
-        element: <ReviewerWorkflowDetailPage />,
+        element: page(ReviewerWorkflowDetailPage),
       },
       {
         path: "workflows/:threadId/audit",
-        element: <ReviewerAuditPage />,
+        element: page(ReviewerAuditPage),
       },
     ],
   },

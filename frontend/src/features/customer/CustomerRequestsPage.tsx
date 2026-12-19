@@ -145,6 +145,28 @@ export function CustomerRequestsPage() {
             correlationId={error.correlationId}
             onRetry={() => void workflowsQuery.refetch()}
           />
+        ) : items.length === 0 && page > 0 ? (
+          <>
+            <EmptyState
+              title={`No support requests on page ${page + 1}.`}
+              description="You have reached the end of your request history. Return to the previous page to view your requests."
+            />
+            <div className={styles.pagination}>
+              <span>Page {page + 1}</span>
+              <div className={styles.paginationButtons}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                >
+                  Previous
+                </Button>
+                <Button variant="secondary" size="sm" disabled>
+                  Next
+                </Button>
+              </div>
+            </div>
+          </>
         ) : items.length === 0 ? (
           <EmptyState
             title="You have no support requests yet."

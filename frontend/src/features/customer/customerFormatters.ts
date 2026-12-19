@@ -43,16 +43,22 @@ export function formatWorkflowReference(
 
 export function getCustomerStageLabel(stage: string): string {
   switch (stage.toLowerCase()) {
+    case "investigation":
     case "investigate":
       return "Investigation";
     case "policy":
       return "Policy Assessment";
+    case "resolution":
     case "propose":
       return "Resolution Proposal";
+    case "risk_assessment":
+      return "Risk Assessment";
     case "awaiting_approval":
       return "Human Review";
+    case "execution":
     case "execute":
       return "Execution";
+    case "verification":
     case "verify":
       return "Outcome Verification";
     case "completed":
@@ -65,8 +71,14 @@ export function getCustomerStageLabel(stage: string): string {
     case "failed":
       return "Failed";
     default:
-      return stage;
+      return humanizeIdentifier(stage);
   }
+}
+
+function humanizeIdentifier(value: string): string {
+  return value
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
 export function getOrderStatusVariant(status: string): BadgeVariant {
@@ -194,4 +206,29 @@ export function formatEvidenceCheckLabel(toolName: string): string {
         .replace(/_/g, " ")
         .replace(/\b\w/g, (ch) => ch.toUpperCase());
   }
+}
+
+const SNAKE_CASE_TOKEN_RE = /(['"`]?)\b([a-z]+(?:_[a-z]+)+)\b\1/g;
+
+/**
+ * Normalize backend free text for customer display: strips lightweight markdown
+ * syntax (headings, bullets, bold/italic, inline code) and replaces raw
+ * snake_case enum identifiers (e.g. 'return_rejection') with readable labels.
+ */
+export function formatCustomerText(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .replace(/^\s{0,3}#{1,6}\s+/, "")
+        .replace(/^\s*[-*+]\s+/, "")
+        .replace(/\*\*([^*]+)\*\*/g, "$1")
+        .replace(/__([^_]+)__/g, "$1")
+        .replace(/`([^`]+)`/g, "$1"),
+    )
+    .join("\n")
+    .replace(SNAKE_CASE_TOKEN_RE, (_match, _quote: string, token: string) =>
+      formatResolutionType(token),
+    )
+    .trim();
 }

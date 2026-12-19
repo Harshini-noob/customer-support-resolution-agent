@@ -315,6 +315,29 @@ export function CustomerNewRequestPage() {
                   </option>
                 ))}
               </select>
+              {ordersQuery.isLoading ? (
+                <p className={styles.refundItemMeta} role="status">
+                  Loading your orders...
+                </p>
+              ) : ordersQuery.isError ? (
+                <div className={styles.fieldFooter} role="alert">
+                  <span>
+                    Unable to load your orders. You can still submit without an
+                    order reference.
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void ordersQuery.refetch()}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              ) : orders.length === 0 ? (
+                <p className={styles.refundItemMeta}>
+                  No orders found for your account.
+                </p>
+              ) : null}
             </div>
 
             <fieldset className={styles.fieldset}>

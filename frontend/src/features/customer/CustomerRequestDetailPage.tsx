@@ -18,6 +18,7 @@ import {
 } from "@/components";
 import {
   formatCustomerInvestigationSummary,
+  formatCustomerText,
   formatEvidenceCheckLabel,
   formatIsoDate,
   formatMinorCurrency,
@@ -229,6 +230,9 @@ function getResolutionExecutionBadge(workflow: CustomerWorkflowDetail): {
   label: string;
   variant: "info" | "success" | "warning" | "danger" | "neutral";
 } {
+  if (workflow.final_outcome === "return_rejection_finalized") {
+    return { label: "Final Decision — Request Declined", variant: "danger" };
+  }
   if (workflow.verification_status) {
     return {
       label: `Verified (${workflow.verification_status})`,
@@ -399,10 +403,11 @@ export function CustomerRequestDetailPage() {
         actions={
           <div className={styles.itemActions}>
             <Badge variant={statusDisplay.variant}>{statusDisplay.label}</Badge>
-            <Link to="/customer/requests">
-              <Button variant="secondary" size="sm">
-                Back to Requests
-              </Button>
+            <Link
+              to="/customer/requests"
+              className={buttonClassName("secondary", "sm")}
+            >
+              Back to Requests
             </Link>
           </div>
         }
@@ -479,7 +484,7 @@ export function CustomerRequestDetailPage() {
                             aria-hidden="true"
                             className={styles.inlineIcon}
                           />{" "}
-                          {item}
+                          {formatCustomerText(item)}
                         </span>
                       </li>
                     ))}
@@ -553,14 +558,18 @@ export function CustomerRequestDetailPage() {
               <div className={styles.stack}>
                 {workflow.investigation_summary ? (
                   <p className={styles.bodyText}>
-                    {formatCustomerInvestigationSummary(workflow.investigation_summary)}
+                    {formatCustomerText(
+                      formatCustomerInvestigationSummary(workflow.investigation_summary),
+                    )}
                   </p>
                 ) : null}
                 {verifiedFacts.length > 0 ? (
                   <ul className={styles.list}>
                     {verifiedFacts.map((fact, idx) => (
                       <li key={idx} className={styles.listItem}>
-                        <span className={styles.itemMeta}>{fact}</span>
+                        <span className={styles.itemMeta}>
+                          {formatCustomerText(fact)}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -604,7 +613,9 @@ export function CustomerRequestDetailPage() {
                   </div>
                   <div>
                     <p className={styles.kvLabel}>Proposed Action</p>
-                    <p className={styles.kvValue}>{proposal.proposed_action}</p>
+                    <p className={styles.kvValue}>
+                      {formatCustomerText(proposal.proposed_action)}
+                    </p>
                   </div>
                   {proposal.estimated_refund_minor != null && proposal.currency ? (
                     <div>
@@ -620,7 +631,9 @@ export function CustomerRequestDetailPage() {
                 </div>
                 <div>
                   <p className={styles.kvLabel}>Explanation</p>
-                  <p className={styles.kvValue}>{proposal.explanation}</p>
+                  <p className={styles.kvValue}>
+                    {formatCustomerText(proposal.explanation)}
+                  </p>
                 </div>
               </div>
             ) : (
@@ -699,10 +712,24 @@ export function CustomerRequestDetailPage() {
                   <p className={styles.kvValue}>{workflow.customer_request}</p>
                 </div>
               ) : null}
+              {workflow.final_outcome === "return_rejection_finalized" ? (
+                <div className={styles.fullSpan}>
+                  <p className={styles.kvLabel}>Decision</p>
+                  <p className={styles.kvValue}>
+                    A support reviewer confirmed this request is not eligible. No payment
+                    action was taken.
+                    {workflow.final_outcome_explanation
+                      ? ` ${formatCustomerText(workflow.final_outcome_explanation)}`
+                      : ""}
+                  </p>
+                </div>
+              ) : null}
               {workflow.escalation_reason ? (
                 <div className={styles.fullSpan}>
                   <p className={styles.kvLabel}>Escalation Note</p>
-                  <p className={styles.kvValue}>{workflow.escalation_reason}</p>
+                  <p className={styles.kvValue}>
+                    {formatCustomerText(workflow.escalation_reason)}
+                  </p>
                 </div>
               ) : null}
               {workflow.verification_status ? (

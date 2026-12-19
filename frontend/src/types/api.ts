@@ -146,6 +146,9 @@ export interface CustomerWorkflowDetail {
   proposed_resolution: CustomerProposedResolution | null;
   verification_status: string | null;
   escalation_reason: string | null;
+  /** Allowlisted final decision, e.g. "return_rejection_finalized". */
+  final_outcome?: string | null;
+  final_outcome_explanation?: string | null;
 }
 
 export interface CustomerWorkflowRespondRequest {

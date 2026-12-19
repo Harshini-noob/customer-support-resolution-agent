@@ -304,7 +304,11 @@ describe("Frontend Authentication Integration", () => {
     expect(screen.queryByText("Reviewer Approval Queue")).not.toBeInTheDocument();
 
     // Return to customer workspace, then sign out and test reviewer -> customer block
-    await user.click(screen.getByRole("button", { name: "Go to your workspace" }));
+    // Workspace link is a single interactive element (no <button> nested in <a>).
+    const workspaceLink = screen.getByRole("link", { name: "Go to your workspace" });
+    expect(workspaceLink).toHaveAttribute("href", "/customer");
+    expect(workspaceLink.querySelector("button")).toBeNull();
+    await user.click(workspaceLink);
     expect(await screen.findByText("My Support Requests")).toBeInTheDocument();
 
     // Now test reviewer blocked from customer route

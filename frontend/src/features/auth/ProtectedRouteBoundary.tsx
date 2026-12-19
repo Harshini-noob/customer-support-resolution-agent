@@ -1,5 +1,5 @@
 import { Link, Navigate, useLocation } from "react-router-dom";
-import { Button, Card, ErrorState, LoadingState } from "@/components";
+import { buttonClassName, Card, ErrorState, LoadingState } from "@/components";
 import { useAuth } from "@/features/auth/AuthContext";
 import type { AccountRole } from "@/types/api";
 import styles from "./ProtectedRouteBoundary.module.css";
@@ -39,10 +39,8 @@ export function ProtectedRouteBoundary({
               message={`Your account role (${account.role}) cannot access the ${requiredRole} workspace.`}
             />
             <div>
-              <Link to={homePath}>
-                <Button variant="primary" size="sm">
-                  Go to your workspace
-                </Button>
+              <Link to={homePath} className={buttonClassName("primary", "sm")}>
+                Go to your workspace
               </Link>
             </div>
           </div>
