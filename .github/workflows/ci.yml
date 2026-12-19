@@ -58,6 +58,19 @@ jobs:
       - name: Run pytest suite
         run: pytest -q
 
+      - name: Migrate a fresh database from zero (alembic + checkpoint tables)
+        env:
+          POSTGRES_DB: resolveai_ci_migrate
+        run: |
+          python - <<'EOF'
+          import psycopg
+          with psycopg.connect("postgresql://resolveai_user:ci_test_password@127.0.0.1:5432/resolveai_test", autocommit=True) as c:
+              c.execute("DROP DATABASE IF EXISTS resolveai_ci_migrate")
+              c.execute("CREATE DATABASE resolveai_ci_migrate")
+          EOF
+          python -m scripts.migrate
+          python -m scripts.migrate --check
+
   frontend:
     name: Frontend (build + vitest)
     runs-on: ubuntu-latest
@@ -85,3 +98,16 @@ jobs:
 
       - name: Run Vitest suite
         run: npx vitest run --no-file-parallelism
+
+  docker:
+    name: Docker images (build only)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build backend image
+        run: docker build -t resolveai-backend:ci .
+
+      - name: Build frontend image
+        run: docker build -t resolveai-frontend:ci ./frontend

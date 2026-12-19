@@ -1,0 +1,169 @@
+# ResolveAI production stack (single host).
+#
+#   cp .env.production.example .env.production   # fill in real secrets (never commit)
+#   docker compose -f docker-compose.prod.yml --env-file .env.production build
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d db
+#   docker compose -f docker-compose.prod.yml --env-file .env.production run --rm migrate
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d
+#   # optional: --profile ollama (local embeddings/LLM fallback), --profile monitoring
+#
+# Only the frontend (nginx) port is published. PostgreSQL, the backend and /metrics are
+# reachable on the private compose networks only. Terminate TLS in front of nginx.
+
+x-backend-env: &backend-env
+  APP_ENV: production
+  DEBUG: "false"
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  POSTGRES_HOST: db
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: ${POSTGRES_DB:-resolveai}
+  POSTGRES_USER: ${POSTGRES_USER:-resolveai_user}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+  AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET must be set}
+  AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
+  AUTH_COOKIE_TRUSTED_ORIGINS: ${AUTH_COOKIE_TRUSTED_ORIGINS:-[]}
+  LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+  LLM_FALLBACK_PROVIDER: ${LLM_FALLBACK_PROVIDER:-none}
+  LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
+  EMBEDDING_PROVIDER: ollama
+  EMBEDDING_MODEL: nomic-embed-text
+  EMBEDDING_DIMENSION: "768"
+  OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+  WORKFLOW_CHECKPOINT_BACKEND: postgres
+  WORKFLOW_CHECKPOINT_POOL_MIN_SIZE: ${WORKFLOW_CHECKPOINT_POOL_MIN_SIZE:-1}
+  WORKFLOW_CHECKPOINT_POOL_MAX_SIZE: ${WORKFLOW_CHECKPOINT_POOL_MAX_SIZE:-5}
+  METRICS_ENABLED: "true"
+  # /metrics is only reachable on the private network (not published, not proxied).
+  METRICS_ALLOW_UNAUTHENTICATED: "true"
+  METRICS_BEARER_TOKEN: ${METRICS_BEARER_TOKEN:-}
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-resolveai}
+      POSTGRES_USER: ${POSTGRES_USER:-resolveai_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    volumes:
+      - resolveai_pgdata:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  # One-shot schema step. Run explicitly per release: `docker compose ... run --rm migrate`.
+  migrate:
+    build: .
+    image: resolveai-backend:${RESOLVEAI_VERSION:-local}
+    profiles: ["tools"]
+    command: ["python", "-m", "scripts.migrate"]
+    environment:
+      <<: *backend-env
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [data]
+    restart: "no"
+
+  backend:
+    build: .
+    image: resolveai-backend:${RESOLVEAI_VERSION:-local}
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      # Keep 1: Prometheus metrics and the login throttle are per process; scale with
+      # replicas instead (each replica is scraped separately).
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
+      # Only the nginx container on the private network can reach the backend.
+      FORWARDED_ALLOW_IPS: "*"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [data, app, egress]
+    stop_grace_period: 40s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4).status == 200 else 1)"]
+      interval: 20s
+      timeout: 6s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+  frontend:
+    build: ./frontend
+    image: resolveai-frontend:${RESOLVEAI_VERSION:-local}
+    restart: unless-stopped
+    environment:
+      BACKEND_UPSTREAM: backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:8080"
+    networks: [app, edge]
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+
+  ollama:
+    image: ollama/ollama:0.5.7
+    profiles: ["ollama"]
+    restart: unless-stopped
+    volumes:
+      - resolveai_ollama:/root/.ollama
+    networks: [data, egress]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/prometheus/prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
+      - resolveai_prometheus:/prometheus
+    networks: [app]
+
+  grafana:
+    image: grafana/grafana:11.2.2
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    depends_on: [prometheus]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      # Set GRAFANA_ADMIN_PASSWORD when enabling the monitoring profile.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - resolveai_grafana:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks: [app, edge]
+
+networks:
+  data:
+    internal: true   # PostgreSQL/Ollama: no route to the internet
+  app:
+    internal: true   # nginx <-> backend <-> prometheus
+  egress: {}         # backend outbound (Groq API), Ollama model pulls
+  edge: {}           # published ports
+
+volumes:
+  resolveai_pgdata:
+  resolveai_ollama:
+  resolveai_prometheus:
+  resolveai_grafana:
