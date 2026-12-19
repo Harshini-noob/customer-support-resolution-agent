@@ -47,6 +47,11 @@ export function getEscalationStatusVariant(
   }
 }
 
+/** Human-readable label for a snake_case status value (e.g. "in_review" -> "In Review"). */
+export function formatStatusLabel(status: string): string {
+  return formatEscalationCategory(status);
+}
+
 export function formatEscalationCategory(category: string): string {
   return category
     .split("_")

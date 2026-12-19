@@ -30,6 +30,7 @@ import {
   getReviewerWorkflowIdentifier,
   getRiskLevelVariant,
   getWorkflowRouteId,
+  formatStatusLabel,
 } from "@/features/reviewer/reviewerFormatters";
 import {
   useReviewerEscalations,
@@ -203,7 +204,7 @@ export function ReviewerDashboardPage() {
                         {item.risk_level} risk
                       </Badge>
                       <Badge variant={getApprovalStatusVariant(item.approval_status)}>
-                        {item.approval_status}
+                        {formatStatusLabel(item.approval_status)}
                       </Badge>
                       <Link
                         to={`/reviewer/workflows/${getWorkflowRouteId(
@@ -263,7 +264,7 @@ export function ReviewerDashboardPage() {
                   </div>
                   <div className={styles.itemActions}>
                     <Badge variant={getApprovalStatusVariant(item.approval_status)}>
-                      {item.approval_status}
+                      {formatStatusLabel(item.approval_status)}
                     </Badge>
                     <Link
                       to={`/reviewer/workflows/${getWorkflowRouteId(
@@ -329,7 +330,7 @@ export function ReviewerDashboardPage() {
                   </div>
                   <div className={styles.itemActions}>
                     <Badge variant={getEscalationStatusVariant(esc.status)}>
-                      {esc.status}
+                      {formatStatusLabel(esc.status)}
                     </Badge>
                     <Link
                       to={`/reviewer/escalations/${esc.escalation_id}`}

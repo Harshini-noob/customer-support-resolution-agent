@@ -226,7 +226,7 @@ describe("Reviewer Workflow Detail and Decision UI", () => {
     releaseApprove();
 
     expect(await screen.findByText("Workflow approved and resumed.")).toBeInTheDocument();
-    expect(await screen.findByText("Executed (succeeded)")).toBeInTheDocument();
+    expect(await screen.findByText("Executed (Succeeded)")).toBeInTheDocument();
 
     // Decision controls hidden after approval
     expect(screen.queryByText("Reviewer Decision")).not.toBeInTheDocument();

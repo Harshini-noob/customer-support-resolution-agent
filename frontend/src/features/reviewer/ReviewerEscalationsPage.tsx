@@ -20,6 +20,7 @@ import {
   formatEscalationCategory,
   getEscalationStatusVariant,
   getReviewerWorkflowIdentifier,
+  formatStatusLabel,
 } from "@/features/reviewer/reviewerFormatters";
 import { useReviewerEscalations } from "@/features/reviewer/useReviewerQueries";
 import { ApiClientError } from "@/lib/apiClient";
@@ -154,7 +155,7 @@ export function ReviewerEscalationsPage() {
       width: "8rem",
       render: (item) => (
         <Badge variant={getEscalationStatusVariant(item.status)}>
-          {item.status}
+          {formatStatusLabel(item.status)}
         </Badge>
       ),
     },

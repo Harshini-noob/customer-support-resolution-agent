@@ -11,13 +11,17 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components";
-import { formatIsoDate } from "@/features/customer/customerFormatters";
+import {
+  formatIsoDate,
+  getCustomerStageLabel,
+} from "@/features/customer/customerFormatters";
 import {
   formatCompactId,
   formatEscalationCategory,
   getEscalationStatusVariant,
   getReviewerWorkflowIdentifier,
   getWorkflowRouteId,
+  formatStatusLabel,
 } from "@/features/reviewer/reviewerFormatters";
 import {
   useAcknowledgeEscalation,
@@ -205,7 +209,7 @@ export function ReviewerEscalationDetailPage() {
       <PageHeader
         eyebrow="Escalation Review"
         title={`Escalation for ${workflowIdInfo.primary}`}
-        description={`Case ${compactEscalationId} · Source stage: ${escalation.source_stage}`}
+        description={`Case ${compactEscalationId} · Source stage: ${getCustomerStageLabel(escalation.source_stage)}`}
         actions={
           <div className={styles.decisionActions}>
             <Link
@@ -248,7 +252,7 @@ export function ReviewerEscalationDetailPage() {
             subtitle="Persisted escalation context from the support workflow."
             actions={
               <Badge variant={getEscalationStatusVariant(escalation.status)}>
-                {escalation.status}
+                {formatStatusLabel(escalation.status)}
               </Badge>
             }
           >
@@ -295,7 +299,7 @@ export function ReviewerEscalationDetailPage() {
               </div>
               <div>
                 <p className={styles.kvLabel}>Source Stage</p>
-                <p className={styles.kvValue}>{escalation.source_stage}</p>
+                <p className={styles.kvValue}>{getCustomerStageLabel(escalation.source_stage)}</p>
               </div>
               <div>
                 <p className={styles.kvLabel}>Assigned Reviewer</p>
@@ -394,7 +398,7 @@ export function ReviewerEscalationDetailPage() {
               <div className={styles.stack}>
                 <p className={styles.mutedText}>
                   This escalation is in terminal status{" "}
-                  <strong>{escalation.status}</strong>. No further lifecycle
+                  <strong>{formatStatusLabel(escalation.status)}</strong>. No further lifecycle
                   actions are available.
                 </p>
                 <Link

@@ -23,6 +23,7 @@ import {
   getReviewerWorkflowIdentifier,
   getRiskLevelVariant,
   getWorkflowRouteId,
+  formatStatusLabel,
 } from "@/features/reviewer/reviewerFormatters";
 import { useReviewerWorkflows } from "@/features/reviewer/useReviewerQueries";
 import { ApiClientError } from "@/lib/apiClient";
@@ -139,7 +140,7 @@ export function ReviewerQueuePage() {
       header: "Status",
       render: (item) => (
         <Badge variant={getApprovalStatusVariant(item.approval_status)}>
-          {item.approval_status}
+          {formatStatusLabel(item.approval_status)}
         </Badge>
       ),
     },

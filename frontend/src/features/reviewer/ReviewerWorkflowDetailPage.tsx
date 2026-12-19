@@ -22,6 +22,7 @@ import {
   getApprovalStatusVariant,
   getRiskLevelVariant,
   getWorkflowRouteId,
+  formatStatusLabel,
 } from "@/features/reviewer/reviewerFormatters";
 import {
   useApproveReviewerWorkflow,
@@ -40,7 +41,7 @@ function getLifecycleStateLabel(workflow: ReviewerWorkflowDetail): {
 } {
   if (workflow.execution_status?.executed) {
     return {
-      label: `Executed (${workflow.execution_status.verification_status})`,
+      label: `Executed (${formatStatusLabel(workflow.execution_status.verification_status)})`,
       variant:
         workflow.execution_status.verification_status === "succeeded"
           ? "success"
@@ -244,7 +245,7 @@ export function ReviewerWorkflowDetailPage() {
             <Badge variant={wfStatus.variant}>{wfStatus.label}</Badge>
             {workflow.approval_status ? (
               <Badge variant={getApprovalStatusVariant(workflow.approval_status)}>
-                Approval: {workflow.approval_status}
+                Approval: {formatStatusLabel(workflow.approval_status)}
               </Badge>
             ) : null}
             <Link
@@ -424,7 +425,7 @@ export function ReviewerWorkflowDetailPage() {
                     <div>
                       <p className={styles.kvLabel}>Verification Status</p>
                       <p className={styles.kvValue}>
-                        {workflow.execution_status.verification_status}
+                        {formatStatusLabel(workflow.execution_status.verification_status)}
                       </p>
                     </div>
                   </div>
