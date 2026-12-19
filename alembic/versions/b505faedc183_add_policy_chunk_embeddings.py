@@ -21,6 +21,10 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     """Upgrade schema."""
+    # The VECTOR column type requires the pgvector extension. Fresh databases
+    # (CI services, new deployments) do not have it, so create it idempotently.
+    # Databases already past this revision are unaffected.
+    op.execute("CREATE EXTENSION IF NOT EXISTS vector")
     op.add_column(
         "policy_chunks",
         sa.Column(

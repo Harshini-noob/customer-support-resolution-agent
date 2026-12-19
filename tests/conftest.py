@@ -13,6 +13,11 @@ from sqlalchemy.orm import Session, sessionmaker
 
 import app.core.config as app_config
 
+# Import langgraph's serializer now, while app/__init__.py's narrow filter for its
+# import-time allowed_objects pending-deprecation notice is active (pytest resets warning
+# filters per collection phase, so a first import during collection would re-surface it).
+import langgraph.checkpoint.serde.jsonplus  # noqa: E402,F401
+
 _FORBIDDEN_TEST_DB_NAMES: frozenset[str] = frozenset(
     {"resolveai", "prod", "production"}
 )
@@ -158,6 +163,10 @@ def _ensure_isolated_test_schema(eng: Engine) -> None:
     with eng.begin() as conn:
         actual_db = conn.execute(text("SELECT current_database()")).scalar()
         _validate_isolated_db_name(str(actual_db or ""), dev_db_name=_CONFIGURED_DEV_DB_NAME)
+        if eng.dialect.name == "postgresql":
+            # policy_chunks.embedding is VECTOR(768); a fresh test database (e.g. the CI
+            # service container) does not have pgvector enabled yet.
+            conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
 
     Base.metadata.create_all(bind=eng, checkfirst=True)
     if eng.dialect.name != "postgresql":

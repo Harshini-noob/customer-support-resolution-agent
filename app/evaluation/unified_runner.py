@@ -299,7 +299,9 @@ class EvaluationProvenance(BaseModel):
 
 
 def _compute_file_sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    # Normalize line endings so a Windows checkout (core.autocrlf=true) yields the same
+    # provenance hash as the committed LF content; LF files hash exactly as before.
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def _compute_config_fingerprint(

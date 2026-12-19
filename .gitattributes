@@ -1,0 +1,12 @@
+# Normalize text files in the repository; keep LF where Linux containers/tools read them.
+* text=auto
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.dockerfile text eol=lf
+*.conf text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.lock text eol=lf
+data/** text eol=lf
+*.png binary
+*.svg text

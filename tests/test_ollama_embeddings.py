@@ -1,6 +1,6 @@
 from collections.abc import Generator
 from datetime import UTC, datetime
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import httpx
 import pytest
@@ -145,10 +145,17 @@ def test_ollama_provider_error_and_dimension_validation() -> None:
 def test_ollama_768_reembedding_and_retrieval_integration(
     db_session: Session, tmp_path
 ) -> None:
+    # The provider uses a persistent httpx.Client (T13.6.2), so inject the fake transport
+    # through ``http_client`` rather than patching module-level ``httpx.post``; otherwise
+    # this test silently performs a real network call to a local Ollama daemon.
+    fake_client = MagicMock()
+    fake_client.is_closed = False
     provider = OllamaEmbeddingProvider(
         base_url="http://localhost:11434",
         model_name="nomic-embed-text",
         dimension=768,
+        cache_enabled=False,
+        http_client=fake_client,
     )
 
     doc_path = tmp_path / "ollama_test_policy.md"
@@ -180,35 +187,35 @@ def test_ollama_768_reembedding_and_retrieval_integration(
             vecs.append(v)
         return _mock_httpx_response(200, {"embeddings": vecs})
 
-    with patch("app.policies.embeddings.httpx.post", side_effect=_fake_ollama_post):
-        ing = PolicyIngestionService(db_session).ingest_file(doc_path)
-        emb_res = PolicyEmbeddingService(
-            db_session, provider, batch_size=1
-        ).embed_chunks(document_id=ing.document_id)
-        assert emb_res.chunks_embedded == 2
-        assert emb_res.embedding_dimension == 768
+    fake_client.post.side_effect = _fake_ollama_post
+    ing = PolicyIngestionService(db_session).ingest_file(doc_path)
+    emb_res = PolicyEmbeddingService(
+        db_session, provider, batch_size=1
+    ).embed_chunks(document_id=ing.document_id)
+    assert emb_res.chunks_embedded == 2
+    assert emb_res.embedding_dimension == 768
 
-        # Idempotent second run
-        emb_res_2 = PolicyEmbeddingService(
-            db_session, provider, batch_size=1
-        ).embed_chunks(document_id=ing.document_id)
-        assert emb_res_2.chunks_embedded == 0
-        assert emb_res_2.chunks_skipped == 2
+    # Idempotent second run
+    emb_res_2 = PolicyEmbeddingService(
+        db_session, provider, batch_size=1
+    ).embed_chunks(document_id=ing.document_id)
+    assert emb_res_2.chunks_embedded == 0
+    assert emb_res_2.chunks_skipped == 2
 
-        # Retrieval with 768-dim vectors
-        svc = PolicyRetrievalService(db_session, provider)
-        ret = svc.retrieve_policy_evidence(
-            "30 calendar days return",
-            policy_id="POL-OLLAMA-TEST",
-            max_evidence_count=3,
-            max_cosine_distance=0.5,
-            effective_at=datetime(2026, 6, 1, tzinfo=UTC),
-        )
-        assert ret.status == PolicyRetrievalStatus.EVIDENCE_FOUND
-        assert len(ret.evidence) >= 1
-        assert ret.diagnostics["embedding_model"] == "nomic-embed-text"
+    # Retrieval with 768-dim vectors
+    svc = PolicyRetrievalService(db_session, provider)
+    ret = svc.retrieve_policy_evidence(
+        "30 calendar days return",
+        policy_id="POL-OLLAMA-TEST",
+        max_evidence_count=3,
+        max_cosine_distance=0.5,
+        effective_at=datetime(2026, 6, 1, tzinfo=UTC),
+    )
+    assert ret.status == PolicyRetrievalStatus.EVIDENCE_FOUND
+    assert len(ret.evidence) >= 1
+    assert ret.diagnostics["embedding_model"] == "nomic-embed-text"
 
-        chunks = PolicyRepository(db_session).list_chunks_paginated(
-            document_id=ing.document_id, offset=0, limit=20
-        )
-        assert all(len(c.embedding) == 768 for c in chunks if c.embedding is not None)
+    chunks = PolicyRepository(db_session).list_chunks_paginated(
+        document_id=ing.document_id, offset=0, limit=20
+    )
+    assert all(len(c.embedding) == 768 for c in chunks if c.embedding is not None)

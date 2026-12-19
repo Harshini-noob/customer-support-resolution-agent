@@ -36,6 +36,9 @@ def test_seed_uses_isolated_test_database_and_fails_closed(
     current_db = db_session.execute(text("SELECT current_database()")).scalar()
     assert current_db == "resolveai_test"
 
+    # TEST_DATABASE_URL takes precedence over TEST_POSTGRES_DB (CI sets it), so clear it
+    # to actually exercise the unsafe TEST_POSTGRES_DB path.
+    monkeypatch.delenv("TEST_DATABASE_URL", raising=False)
     monkeypatch.setenv("TEST_POSTGRES_DB", "resolveai")
     with pytest.raises(RuntimeError, match="isolated from development database"):
         build_isolated_test_database_url()

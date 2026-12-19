@@ -119,6 +119,11 @@ def test_batch_embedding_persistence_idempotency_and_reembedding(
         encoding="utf-8",
     )
     ingestion = PolicyIngestionService(db_session)
+    # Ensure the real published return policy exists in this (rolled-back) transaction so
+    # the final "published content unchanged" check never depends on pre-seeded DB state.
+    ingestion.ingest_file(
+        Path(__file__).resolve().parents[1] / "data" / "policies" / "return_policy.md"
+    )
     ing_iso = ingestion.ingest_file(iso_file)
     doc_id = ing_iso.document_id
 
