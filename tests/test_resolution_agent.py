@@ -29,6 +29,8 @@ from app.db.models import (
     OrderStatus,
     Payment,
     PaymentStatus,
+    Return,
+    ReturnStatus,
 )
 from app.db.session import SessionLocal, engine
 from app.llm import (
@@ -1240,3 +1242,183 @@ async def test_resolution_llm_grounding_retry_recovers_and_fails_closed_when_rep
     assert res_fail.status == ResolutionStatus.FAILED
     assert res_fail.error is not None
     assert res_fail.error.code == ResolutionErrorCode.INVALID_FACT
+
+
+@pytest.mark.anyio
+async def test_refund_on_order_with_completed_return_uses_deterministic_rejection_fast_path(
+    db_session: Session,
+) -> None:
+    """Regression: a completed return left the LLM to decide an already-settled refund."""
+    repos = create_repository_bundle(db_session)
+    customer, order, item, _payment = _seed_order(
+        db_session,
+        delivered_days_ago=10,
+        email="completed.return@example.com",
+        payment_ref="pay_completed_return_1",
+    )
+    db_session.add(Return(order_id=order.id, status=ReturnStatus.COMPLETED))
+    db_session.flush()
+
+    req_text = f"I want a refund for order #{order.id}"
+    inv = _make_investigation_result(customer.id, order.id, request_text=req_text)
+    pol = _make_mixed_return_refund_policy_result()
+    llm = _FakeResolutionLLM(AssertionError("LLM must not be called for a settled return"))
+    agent = ResolutionAgent(
+        llm,
+        eligibility_service=ReturnEligibilityService(repos),
+        refund_service=RefundCalculationService(repos),
+    )
+
+    res = await agent.run(
+        ResolutionAgentRequest(
+            customer_request=req_text,
+            investigation_result=inv,
+            policy_result=pol,
+            order_id=order.id,
+            selected_refund_items=[RefundItemRequest(order_item_id=item.id, quantity=1)],
+        ),
+        context=_ctx(customer.id),
+    )
+
+    assert llm.calls == 0
+    assert res.status == ResolutionStatus.VALIDATED
+    assert res.proposal is not None
+    assert res.proposal.resolution_type == ResolutionType.RETURN_REJECTION
+    assert res.proposal.executed is False
+    assert res.proposal.approved is False
+    assert res.proposal.estimated_refund_minor is None
+    assert "already has a completed return" in res.proposal.explanation
+    assert res.proposal.explanation.count("already has a completed return.") == 1
+    assert res.audit_metadata == {
+        "fast_path": "deterministic_return_status_rejection",
+        "llm_skipped": True,
+    }
+
+
+def test_expired_return_window_does_not_take_deterministic_rejection_fast_path(
+    db_session: Session,
+) -> None:
+    """Expired windows stay with supervisor review (POL-RET-001 Section 3), not auto-rejection."""
+    repos = create_repository_bundle(db_session)
+    customer, order, item, _payment = _seed_order(
+        db_session,
+        delivered_days_ago=45,
+        email="expired.window@example.com",
+        payment_ref="pay_expired_window_1",
+    )
+    req_text = f"I want a refund for order #{order.id}"
+    agent = ResolutionAgent(
+        _FakeResolutionLLM(AssertionError("not reached")),
+        eligibility_service=ReturnEligibilityService(repos),
+        refund_service=RefundCalculationService(repos),
+    )
+    request = ResolutionAgentRequest(
+        customer_request=req_text,
+        investigation_result=_make_investigation_result(customer.id, order.id, request_text=req_text),
+        policy_result=_make_mixed_return_refund_policy_result(),
+        order_id=order.id,
+        selected_refund_items=[RefundItemRequest(order_item_id=item.id, quantity=1)],
+    )
+    assert (
+        agent._try_deterministic_zero_balance_rejection_fast_path(
+            request=request,
+            customer_id=customer.id,
+            order_id=order.id,
+            permitted={ResolutionType.RETURN_REJECTION, ResolutionType.REFUND},
+            evidence_refs=[],
+        )
+        is None
+    )
+
+
+_RESUMED_PREFIX = (
+    "The headphones from order #{oid} work but I'm not sure whether I want a refund "
+    "or a replacement.\n\nCustomer follow-up information:\n"
+)
+
+
+@pytest.mark.anyio
+async def test_resumed_refund_choice_on_completed_return_order_skips_llm(
+    db_session: Session,
+) -> None:
+    """Regression: the original 'refund or replacement' wording kept the resumed request on the LLM."""
+    repos = create_repository_bundle(db_session)
+    customer, order, _item, _payment = _seed_order(
+        db_session,
+        delivered_days_ago=9,
+        email="resumed.refund@example.com",
+        payment_ref="pay_resumed_refund_1",
+    )
+    db_session.add(Return(order_id=order.id, status=ReturnStatus.COMPLETED))
+    db_session.flush()
+
+    req_text = _RESUMED_PREFIX.format(oid=order.id) + "I would like a refund please."
+    llm = _FakeResolutionLLM(AssertionError("LLM must not be called"))
+    agent = ResolutionAgent(
+        llm,
+        eligibility_service=ReturnEligibilityService(repos),
+        refund_service=RefundCalculationService(repos),
+    )
+    res = await agent.run(
+        ResolutionAgentRequest(
+            customer_request=req_text,
+            investigation_result=_make_investigation_result(customer.id, order.id, request_text=req_text),
+            policy_result=_make_mixed_return_refund_policy_result(),
+            order_id=order.id,
+        ),
+        context=_ctx(customer.id),
+    )
+    assert llm.calls == 0
+    assert res.proposal is not None
+    assert res.proposal.resolution_type == ResolutionType.RETURN_REJECTION
+    assert res.proposal.executed is False
+    assert res.audit_metadata["fast_path"] == "deterministic_return_status_rejection"
+
+
+def test_resumed_answer_that_is_still_ambiguous_does_not_take_rejection_fast_path(
+    db_session: Session,
+) -> None:
+    repos = create_repository_bundle(db_session)
+    customer, order, _item, _payment = _seed_order(
+        db_session,
+        delivered_days_ago=9,
+        email="resumed.ambiguous@example.com",
+        payment_ref="pay_resumed_ambiguous_1",
+    )
+    db_session.add(Return(order_id=order.id, status=ReturnStatus.COMPLETED))
+    db_session.flush()
+
+    req_text = _RESUMED_PREFIX.format(oid=order.id) + "Maybe a replacement instead."
+    agent = ResolutionAgent(
+        _FakeResolutionLLM(AssertionError("not reached")),
+        eligibility_service=ReturnEligibilityService(repos),
+        refund_service=RefundCalculationService(repos),
+    )
+    request = ResolutionAgentRequest(
+        customer_request=req_text,
+        investigation_result=_make_investigation_result(customer.id, order.id, request_text=req_text),
+        policy_result=_make_mixed_return_refund_policy_result(),
+        order_id=order.id,
+    )
+    assert (
+        agent._try_deterministic_zero_balance_rejection_fast_path(
+            request=request,
+            customer_id=customer.id,
+            order_id=order.id,
+            permitted={ResolutionType.RETURN_REJECTION, ResolutionType.REFUND},
+            evidence_refs=[],
+        )
+        is None
+    )
+
+
+def test_latest_customer_intent_text_uses_only_the_follow_up_answer() -> None:
+    from app.agents.resolution_constants import latest_customer_intent_text
+
+    assert latest_customer_intent_text("Refund order #5.") == "Refund order #5."
+    resumed = "Not sure: refund or replacement?\n\nCustomer follow-up information:\nRefund please."
+    assert latest_customer_intent_text(resumed) == "Refund please."
+    # Empty follow-up falls back to the full request.
+    assert latest_customer_intent_text("Original\n\nCustomer follow-up information:\n  ") == (
+        "Original\n\nCustomer follow-up information:\n  "
+    )

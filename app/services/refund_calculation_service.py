@@ -15,7 +15,7 @@ from app.schemas.refund import (
 from app.services.base import BaseService
 from app.services.dependencies import RepositoryBundle
 from app.services.exceptions import (
-    BusinessRuleViolationError,
+    RefundIneligibleError,
     ResourceNotFoundError,
     ValidationError,
 )
@@ -87,7 +87,9 @@ class RefundCalculationService(BaseService):
             customer_id, order.id, evaluated_at=evaluated_at
         )
         if not eligibility.eligible:
-            raise BusinessRuleViolationError(eligibility.explanation)
+            raise RefundIneligibleError(
+                eligibility.explanation, reason_code=eligibility.reason_code.value
+            )
 
         items_by_id = {item.id: item for item in order.items}
         refunded_qty_rows = self._repositories.session.execute(
@@ -118,15 +120,17 @@ class RefundCalculationService(BaseService):
             already_refunded = refunded_qty_by_item.get(order_item.id, 0)
             remaining_qty = max(0, order_item.quantity - already_refunded)
             if remaining_qty <= 0:
-                raise BusinessRuleViolationError(
+                raise RefundIneligibleError(
                     f"Order item {order_item.id} ({order_item.product_name}) has no remaining "
-                    f"refundable quantity (already refunded {already_refunded}/{order_item.quantity})."
+                    f"refundable quantity (already refunded {already_refunded}/{order_item.quantity}).",
+                    reason_code="item_already_refunded",
                 )
             if req.quantity > remaining_qty:
-                raise BusinessRuleViolationError(
+                raise RefundIneligibleError(
                     f"Requested quantity ({req.quantity}) exceeds remaining refundable quantity "
                     f"({remaining_qty}) for order item {order_item.id} ({order_item.product_name}; "
-                    f"already refunded {already_refunded}/{order_item.quantity})."
+                    f"already refunded {already_refunded}/{order_item.quantity}).",
+                    reason_code="quantity_exceeds_remaining",
                 )
 
             subtotal_minor = req.quantity * order_item.unit_price_minor
@@ -150,13 +154,15 @@ class RefundCalculationService(BaseService):
             customer_id, order.id
         )
         if verification.total_remaining_refundable_minor <= 0:
-            raise BusinessRuleViolationError(
-                f"Order {order.id} has no remaining refundable captured payment balance."
+            raise RefundIneligibleError(
+                f"Order {order.id} has no remaining refundable captured payment balance.",
+                reason_code="no_remaining_refundable_balance",
             )
         if item_subtotal_minor > verification.total_remaining_refundable_minor:
-            raise BusinessRuleViolationError(
+            raise RefundIneligibleError(
                 f"Requested refund ({item_subtotal_minor} {order.currency}) exceeds "
-                f"remaining refundable balance ({verification.total_remaining_refundable_minor} {order.currency})."
+                f"remaining refundable balance ({verification.total_remaining_refundable_minor} {order.currency}).",
+                reason_code="exceeds_remaining_refundable_balance",
             )
 
         # FIFO chronological allocation across captured/partially refunded payments.

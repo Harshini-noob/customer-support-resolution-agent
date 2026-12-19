@@ -104,3 +104,21 @@ def is_informational_status_inquiry(customer_request: str) -> bool:
         and not _NO_ACTION_DISQUALIFIER_RE.search(text)
         and not _ITEM_REF_RE.search(text)
     )
+
+
+# Separator the workflow service places between the original request and the customer's
+# answer when a NEEDS_INFORMATION workflow is resumed.
+CUSTOMER_FOLLOW_UP_MARKER = "Customer follow-up information:"
+
+
+def latest_customer_intent_text(customer_request: str) -> str:
+    """Return the customer's most recent answer if the request was resumed, else the request.
+
+    Used only to judge *intent and ambiguity* after a clarification question was answered;
+    safety checks (special circumstances, order references) must still use the full text.
+    """
+    text = customer_request or ""
+    _, marker, follow_up = text.rpartition(f"\n\n{CUSTOMER_FOLLOW_UP_MARKER}\n")
+    if marker and follow_up.strip():
+        return follow_up.strip()
+    return text

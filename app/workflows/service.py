@@ -14,6 +14,7 @@ from app.agents.investigation_agent import InvestigationAgent
 from app.agents.policy_agent import PolicyAgent
 from app.agents.policy_agent_schemas import PolicyAgentResult
 from app.agents.resolution_agent import ResolutionAgent
+from app.agents.resolution_constants import CUSTOMER_FOLLOW_UP_MARKER
 from app.agents.resolution_agent_schemas import ResolutionAgentResult
 from app.agents.schemas import InvestigationAgentResult
 from app.core.config import settings
@@ -815,7 +816,7 @@ class SupportWorkflowService:
 
         prior_request = str(snapshot.values.get("customer_request", "")).strip()
         updated_request = (
-            f"{prior_request}\n\nCustomer follow-up information:\n{cleaned_response}"
+            f"{prior_request}\n\n{CUSTOMER_FOLLOW_UP_MARKER}\n{cleaned_response}"
             if prior_request
             else cleaned_response
         )

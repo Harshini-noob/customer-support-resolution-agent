@@ -43,6 +43,7 @@ from app.services.exceptions import (
     ValidationError,
 )
 from app.schemas.refund import RefundProposalStatus
+from app.schemas.return_eligibility import ReturnEligibilityReasonCode
 from app.services.refund_calculation_service import RefundCalculationService
 from app.services.return_eligibility_service import ReturnEligibilityService
 from app.tools.context import TrustedCustomerContext
@@ -58,8 +59,16 @@ from app.agents.resolution_constants import (
     _RETURN_OR_REFUND_INTENT_RE,
     _SPECIAL_CIRCUMSTANCES_RE,
     is_informational_status_inquiry,
+    latest_customer_intent_text,
 )
 
+
+_RETURN_STATUS_REJECTION_REASONS = frozenset(
+    {
+        ReturnEligibilityReasonCode.RETURN_ALREADY_COMPLETED.value,
+        ReturnEligibilityReasonCode.EXISTING_ACTIVE_RETURN.value,
+    }
+)
 
 class ResolutionFastPathMixin:
     """Guarded deterministic fast paths for refund, no-action, and zero-balance rejections."""
@@ -395,11 +404,14 @@ class ResolutionFastPathMixin:
             return False
 
         req_text = request.customer_request
+        # After a clarification round, judge intent/ambiguity on the customer's answer: the
+        # original ambiguity is what prompted the question. Safety checks use the full text.
+        intent_text = latest_customer_intent_text(req_text)
         if not request.selected_refund_items and not _RETURN_OR_REFUND_INTENT_RE.search(
-            req_text
+            intent_text
         ):
             return False
-        if _AMBIGUOUS_OR_NON_REFUND_INTENT_RE.search(req_text):
+        if _AMBIGUOUS_OR_NON_REFUND_INTENT_RE.search(intent_text):
             return False
         if _SPECIAL_CIRCUMSTANCES_RE.search(req_text):
             return False
@@ -491,13 +503,28 @@ class ResolutionFastPathMixin:
             ),
             None,
         )
-        if zero_balance_record is None and item_refunded_record is None:
-            return None
-
         elig_record = next(
             (r for r in det_records if r.validator_name == "ReturnEligibilityService"),
             None,
         )
+        # An order whose return is already completed or still in progress is deterministically
+        # ineligible for another refund (POL-RET-001 / ReturnEligibilityService). An expired
+        # return window is intentionally excluded: policy routes it to supervisor review.
+        return_status_record = (
+            elig_record
+            if elig_record is not None
+            and elig_record.passed
+            and elig_record.reason_code in _RETURN_STATUS_REJECTION_REASONS
+            else None
+        )
+        if (
+            zero_balance_record is None
+            and item_refunded_record is None
+            and return_status_record is None
+        ):
+            return None
+
+        fast_path_name = "deterministic_zero_balance_rejection"
         if zero_balance_record is not None:
             reason_msg = zero_balance_record.message
             proposed_action = (
@@ -508,8 +535,7 @@ class ResolutionFastPathMixin:
                 "Because no refundable balance remains, this refund request is ineligible "
                 "and no payment action will be executed."
             )
-        else:
-            assert item_refunded_record is not None
+        elif item_refunded_record is not None:
             reason_msg = item_refunded_record.message
             proposed_action = (
                 f"Reject repeat refund request for order #{order_id} "
@@ -519,9 +545,21 @@ class ResolutionFastPathMixin:
                 "Because the selected item quantity has already been refunded, this repeat "
                 "refund request is ineligible and no payment action will be executed."
             )
+        else:
+            assert return_status_record is not None
+            reason_msg = return_status_record.message
+            fast_path_name = "deterministic_return_status_rejection"
+            proposed_action = (
+                f"Reject refund request for order #{order_id} "
+                "(order already has an active or completed return)."
+            )
+            tail = (
+                "Because this order already has an active or completed return, this refund "
+                "request is ineligible and no payment action will be executed."
+            )
 
         explanation_parts = []
-        if elig_record is not None:
+        if elig_record is not None and elig_record is not return_status_record:
             explanation_parts.append(elig_record.message)
         explanation_parts.append(reason_msg)
         explanation_parts.append(tail)
@@ -563,7 +601,7 @@ class ResolutionFastPathMixin:
             human_review_recommended=human_review,
             error=None,
             audit_metadata={
-                "fast_path": "deterministic_zero_balance_rejection",
+                "fast_path": fast_path_name,
                 "llm_skipped": True,
             },
         )

@@ -49,6 +49,19 @@ class BusinessRuleViolationError(ServiceError):
     error_code = "business_rule_violation"
 
 
+class RefundIneligibleError(BusinessRuleViolationError):
+    """A refund proposal was refused by a deterministic eligibility rule.
+
+    ``reason_code`` is a stable machine-readable reason (for example
+    ``return_already_completed`` or ``item_already_refunded``) so callers can classify
+    the refusal without matching on human-readable message text.
+    """
+
+    def __init__(self, message: str, *, reason_code: str) -> None:
+        self.reason_code = reason_code
+        super().__init__(message)
+
+
 class DatabaseOperationError(ServiceError):
     """Safe wrapper for unexpected database failures without leaking internals."""
 

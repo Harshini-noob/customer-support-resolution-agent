@@ -40,6 +40,7 @@ from app.integrations.execution_authorization import (
     issue_execution_authorization,
 )
 from app.schemas.refund import RefundItemRequest
+from app.schemas.return_eligibility import ReturnEligibilityResult
 from app.schemas.risk_approval import (
     OutcomeVerificationResult,
     RiskAssessmentResult,
@@ -50,6 +51,7 @@ from app.services.audit_service import AuditService
 from app.services.escalation_service import EscalationService
 from app.services.exceptions import (
     BusinessRuleViolationError,
+    RefundIneligibleError,
     OwnershipError,
     ResourceNotFoundError,
     ServiceError,
@@ -82,6 +84,25 @@ from app.workflows.node_handlers.shared import (
     _now_iso,
 )
 
+
+
+# Order-level return states that block any further refund on the order.
+_ORDER_LEVEL_REFUND_BLOCKING_REASONS = frozenset(
+    {"existing_active_return", "return_already_completed"}
+)
+
+# RefundIneligibleError reason codes that make a refund deterministically ineligible
+# (no LLM judgement needed). Mirrors ReturnEligibilityReasonCode / RefundCalculationService.
+_DETERMINISTIC_REFUND_INELIGIBLE_REASONS = frozenset(
+    {
+        "existing_active_return",
+        "return_already_completed",
+        "item_already_refunded",
+        "quantity_exceeds_remaining",
+        "no_remaining_refundable_balance",
+        "exceeds_remaining_refundable_balance",
+    }
+)
 
 class CoreNodesMixin:
     """Investigation, policy assessment, and resolution LangGraph node handlers."""
@@ -186,6 +207,7 @@ class CoreNodesMixin:
         customer_id: int,
         order_id: int,
         raw_items: Any,
+        return_eligibility: ReturnEligibilityResult | None = None,
     ) -> RefundVerificationContext:
         """Evaluate trusted payment and refund calculation context without duplicating arithmetic."""
         if self._refund_service is None:
@@ -193,6 +215,21 @@ class CoreNodesMixin:
                 order_id=order_id,
                 calculation_succeeded=False,
                 failure_reason="RefundCalculationService is unavailable.",
+            )
+
+        # An order whose return is already completed or in progress cannot be refunded again,
+        # whichever items are selected, so classify it before requiring item selection.
+        if (
+            return_eligibility is not None
+            and return_eligibility.order_id == order_id
+            and not return_eligibility.eligible
+            and return_eligibility.reason_code.value in _ORDER_LEVEL_REFUND_BLOCKING_REASONS
+        ):
+            return RefundVerificationContext(
+                order_id=order_id,
+                calculation_succeeded=False,
+                ineligible=True,
+                failure_reason=return_eligibility.explanation,
             )
 
         if not isinstance(raw_items, list) or not raw_items:
@@ -255,7 +292,12 @@ class CoreNodesMixin:
         except BusinessRuleViolationError as exc:
             msg = str(exc)
             lower_msg = msg.lower()
+            # Classify by the service's stable reason code. An expired return window is
+            # deliberately not in the set: POL-RET-001 Section 3 routes it to supervisor review.
             is_deterministic_ineligible = (
+                isinstance(exc, RefundIneligibleError)
+                and exc.reason_code in _DETERMINISTIC_REFUND_INELIGIBLE_REASONS
+            ) or (
                 "exceeds remaining refundable balance" in lower_msg
                 or "no remaining refundable" in lower_msg
                 or "already has an active return" in lower_msg
@@ -417,6 +459,7 @@ class CoreNodesMixin:
                     customer_id=trusted_ctx.customer_id,
                     order_id=target_order_id,
                     raw_items=state.get("selected_refund_items"),
+                    return_eligibility=eligibility_result,
                 )
 
             pol_req = base_pol_req.model_copy(

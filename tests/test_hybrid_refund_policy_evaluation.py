@@ -35,6 +35,8 @@ from app.db.models import (
     PaymentStatus,
     PolicyCategory,
     PolicyStatus,
+    Return,
+    ReturnStatus,
 )
 from app.db.models.enums import ResolutionType
 from app.db.session import SessionLocal, engine
@@ -754,3 +756,131 @@ async def test_active_return_business_rule_violation_uses_deterministic_ineligib
     assert pol_res.status.value == "assessed"
     by_id = {a.policy_id: a for a in pol_res.assessments}
     assert by_id["POL-REF-001"].eligibility_interpretation == PolicyEligibilityInterpretation.INELIGIBLE
+
+
+class _ForbiddenPolicyLLM:
+    """Policy LLM that must never be called on a deterministic path."""
+
+    async def generate(self, request):
+        raise AssertionError("LLM must not be called")
+
+    async def generate_structured(self, messages, schema, *, config=None, max_retries=None):
+        raise AssertionError("LLM must not be called for a deterministic refund rejection")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("return_status", "expected_reason"),
+    [
+        (ReturnStatus.COMPLETED, "already has a completed return"),
+        (ReturnStatus.REQUESTED, "already has an active return"),
+    ],
+)
+async def test_refund_on_order_with_existing_return_is_deterministically_ineligible(
+    db_session: Session,
+    return_status: ReturnStatus,
+    expected_reason: str,
+) -> None:
+    """Regression: a completed return was misread as 'calculation failed' and sent to the LLM."""
+    cust, order, item = _seed_order(db_session, payments=[(PaymentStatus.CAPTURED, 150000, 0)])
+    db_session.add(Return(order_id=order.id, status=return_status))
+    db_session.flush()
+
+    nodes = _make_nodes(
+        db_session,
+        PolicyAgent(_ForbiddenPolicyLLM(), _FakePolicyRegistry([_ref_ev_balance()])),
+    )
+    rv = nodes._build_refund_verification_context(
+        customer_id=cust.id,
+        order_id=order.id,
+        raw_items=[{"order_item_id": item.id, "quantity": 1}],
+    )
+    assert rv.calculation_succeeded is False
+    assert rv.ineligible is True
+    assert expected_reason in (rv.failure_reason or "")
+
+    pol_res = await nodes._policy_agent.run(
+        PolicyAgentRequest(
+            customer_request=f"I want a refund for order #{order.id}",
+            verified_facts=[f"Order #{order.id} delivered_at={order.delivered_at.isoformat()}."],
+            requested_categories=[PolicyCategory.REFUND],
+            refund_verification=rv,
+        )
+    )
+    assert pol_res.status == PolicyAgentStatus.ASSESSED
+    [ref] = [a for a in pol_res.assessments if a.policy_id == "POL-REF-001"]
+    assert ref.eligibility_interpretation.value == "ineligible"
+    assert ref.citations
+
+
+@pytest.mark.anyio
+async def test_refund_outside_return_window_is_not_marked_deterministically_ineligible(
+    db_session: Session,
+) -> None:
+    """An expired window stays a supervisor-review case (POL-RET-001 Section 3)."""
+    cust, order, item = _seed_order(db_session, payments=[(PaymentStatus.CAPTURED, 150000, 0)])
+    order.delivered_at = datetime.now(UTC) - timedelta(days=45)
+    db_session.flush()
+
+    nodes = _make_nodes(
+        db_session,
+        PolicyAgent(_ForbiddenPolicyLLM(), _FakePolicyRegistry([_ref_ev_balance()])),
+    )
+    rv = nodes._build_refund_verification_context(
+        customer_id=cust.id,
+        order_id=order.id,
+        raw_items=[{"order_item_id": item.id, "quantity": 1}],
+    )
+    assert rv.calculation_succeeded is False
+    assert rv.ineligible is False
+
+
+@pytest.mark.anyio
+async def test_order_level_return_block_is_ineligible_even_without_selected_items(
+    db_session: Session,
+) -> None:
+    """Regression: 'I'd like a refund' (no items) on a settled-return order went to the LLM."""
+    cust, order, _item = _seed_order(db_session, payments=[(PaymentStatus.CAPTURED, 150000, 0)])
+    db_session.add(Return(order_id=order.id, status=ReturnStatus.COMPLETED))
+    db_session.flush()
+    elig_service = ReturnEligibilityService(create_repository_bundle(db_session))
+    eligibility = elig_service.evaluate_return_eligibility(cust.id, order.id)
+
+    nodes = _make_nodes(
+        db_session,
+        PolicyAgent(_ForbiddenPolicyLLM(), _FakePolicyRegistry([_ref_ev_balance()])),
+    )
+    rv = nodes._build_refund_verification_context(
+        customer_id=cust.id, order_id=order.id, raw_items=None, return_eligibility=eligibility
+    )
+    assert rv.ineligible is True
+    assert rv.calculation_succeeded is False
+    assert "already has a completed return" in (rv.failure_reason or "")
+
+    # Eligibility for a different order must never be applied.
+    rv_other = nodes._build_refund_verification_context(
+        customer_id=cust.id,
+        order_id=order.id + 10_000,
+        raw_items=None,
+        return_eligibility=eligibility,
+    )
+    assert rv_other.ineligible is False
+
+
+@pytest.mark.anyio
+async def test_expired_window_without_items_is_not_marked_ineligible(db_session: Session) -> None:
+    cust, order, _item = _seed_order(db_session, payments=[(PaymentStatus.CAPTURED, 150000, 0)])
+    order.delivered_at = datetime.now(UTC) - timedelta(days=45)
+    db_session.flush()
+    eligibility = ReturnEligibilityService(
+        create_repository_bundle(db_session)
+    ).evaluate_return_eligibility(cust.id, order.id)
+
+    nodes = _make_nodes(
+        db_session,
+        PolicyAgent(_ForbiddenPolicyLLM(), _FakePolicyRegistry([_ref_ev_balance()])),
+    )
+    rv = nodes._build_refund_verification_context(
+        customer_id=cust.id, order_id=order.id, raw_items=None, return_eligibility=eligibility
+    )
+    assert rv.ineligible is False
