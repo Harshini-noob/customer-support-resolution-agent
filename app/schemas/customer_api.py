@@ -14,6 +14,8 @@ from app.workflows.state import (
 )
 
 
+_CUSTOMER_VISIBLE_OUTCOMES: frozenset[str] = frozenset({"return_rejection_finalized"})
+
 class CustomerProfileResponse(BaseModel):
     """Customer-safe profile representation."""
 
@@ -146,6 +148,10 @@ class CustomerWorkflowDetailResponse(BaseModel):
     proposed_resolution: CustomerProposedResolutionResponse | None = None
     verification_status: str | None = None
     escalation_reason: str | None = None
+    # Allowlisted final business decision (e.g. "return_rejection_finalized") and its
+    # customer-readable explanation; internal completion metadata is never exposed.
+    final_outcome: str | None = None
+    final_outcome_explanation: str | None = None
 
 
 class CustomerWorkflowRespondRequest(BaseModel):
@@ -264,6 +270,16 @@ def to_customer_workflow_detail(
     if result.verification_result is not None:
         verification_status = str(result.verification_result.status.value)
 
+    final_outcome: str | None = None
+    final_outcome_explanation: str | None = None
+    completion = result.completion_metadata or {}
+    if completion.get("outcome") in _CUSTOMER_VISIBLE_OUTCOMES:
+        final_outcome = str(completion["outcome"])
+        raw_expl = completion.get("customer_explanation")
+        final_outcome_explanation = (
+            raw_expl.strip() if isinstance(raw_expl, str) and raw_expl.strip() else None
+        )
+
     return CustomerWorkflowDetailResponse(
         thread_id=result.thread_id,
         workflow_reference=result.workflow_reference,
@@ -281,4 +297,6 @@ def to_customer_workflow_detail(
         proposed_resolution=proposed,
         verification_status=verification_status,
         escalation_reason=result.escalation_reason,
+        final_outcome=final_outcome,
+        final_outcome_explanation=final_outcome_explanation,
     )

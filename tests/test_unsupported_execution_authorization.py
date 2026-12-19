@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.agents import (
@@ -33,6 +33,7 @@ from app.db.models import (
     OrderStatus,
     Payment,
     PaymentStatus,
+    RefundTransaction,
 )
 from app.integrations import (
     EXECUTABLE_RESOLUTION_TYPES,
@@ -417,7 +418,7 @@ def test_authorize_from_approved_record_rejects_record_resolution_type_mismatch(
 
 
 @pytest.mark.anyio
-async def test_approved_return_rejection_workflow_skips_auth_and_escalates_safely(
+async def test_approved_return_rejection_workflow_completes_without_execution(
     isolated_db_session: Session, tmp_path: Path
 ) -> None:
     customer, order, item, _payment = _seed_order(
@@ -472,15 +473,28 @@ async def test_approved_return_rejection_workflow_skips_auth_and_escalates_safel
             comments="Proposal reviewed and approved for specialist rejection handling.",
         )
 
-        assert resumed.workflow_status == WorkflowStatus.ESCALATED
-        assert resumed.current_stage == WorkflowStage.ESCALATION
+        # An approved rejection is a final business decision: it completes without any
+        # ExecutionAuthorization, payment/shipping call, or specialist escalation.
+        assert resumed.workflow_status == WorkflowStatus.COMPLETED
+        assert resumed.current_stage == WorkflowStage.COMPLETED
         assert resumed.approval_status == ApprovalStatus.APPROVED
         assert resumed.execution_result is None
         assert resumed.verification_result is None
-        assert any(err.code == "unsupported_execution_action" for err in resumed.errors)
-        assert resumed.escalation_reason is not None
-        assert "return_rejection" in resumed.escalation_reason
-        assert "specialist review" in resumed.escalation_reason
+        assert not any(err.code == "unsupported_execution_action" for err in resumed.errors)
+        assert resumed.escalation_reason is None
+        assert resumed.completion_metadata["outcome"] == "return_rejection_finalized"
+        assert resumed.completion_metadata["executed"] is False
+        assert resumed.completion_metadata["customer_explanation"]
+        assert resumed.completion_metadata["policy_ids"] == ["POL-RET-001"]
+
+        # Customer API exposes only the allowlisted outcome + readable explanation.
+        from app.schemas.customer_api import to_customer_workflow_detail
+
+        detail = to_customer_workflow_detail(resumed)
+        assert detail.workflow_status == WorkflowStatus.COMPLETED
+        assert detail.final_outcome == "return_rejection_finalized"
+        assert detail.final_outcome_explanation
+        assert paused.approval_id not in detail.model_dump_json()
 
         assert pay_gw.execute_calls == 0
         assert ship_gw.pickup_calls == 0
@@ -490,7 +504,7 @@ async def test_approved_return_rejection_workflow_skips_auth_and_escalates_safel
         )
         assert apr_row is not None
         assert apr_row.status == ApprovalStatus.APPROVED
-        assert apr_row.consumed_at is None
+        assert apr_row.consumed_at is not None  # single-use decision
 
         events = audit.list_events_for_workflow(paused.thread_id, customer.id)
         event_types = [e.event_type for e in events]
@@ -498,36 +512,15 @@ async def test_approved_return_rejection_workflow_skips_auth_and_escalates_safel
             "risk_assessed",
             "approval_requested",
             "approval_granted",
-            "workflow_escalated",
+            "return_rejection_finalized",
             "workflow_resumed",
         ]
         assert "execution_authorization_issued" not in event_types
         assert "execution_attempted" not in event_types
         assert "execution_outcome" not in event_types
 
-        escalations = list(
-            isolated_db_session.scalars(
-                select(EscalationCase).where(EscalationCase.workflow_id == paused.thread_id)
-            ).all()
-        )
-        assert len(escalations) == 1
-        esc = escalations[0]
-        assert esc.status == EscalationStatus.OPEN
-        assert esc.escalation_category == "unsupported_execution_action"
-        assert esc.escalation_reason == resumed.escalation_reason
-        assert esc.policy_references_json == ["POL-RET-001"]
-
-        # Repeated approval attempt must fail closed without creating duplicate execution/escalation
-        with pytest.raises(BusinessRuleViolationError, match="status 'approved'"):
-            await wf.approve_workflow_and_resume(
-                paused.thread_id,
-                reviewer=_reviewer("rev_ret_rej_2"),
-                context=_ctx(customer.id),
-            )
-        assert pay_gw.execute_calls == 0
-        assert ship_gw.pickup_calls == 0
-        assert (
-            len(
+        def _escalation_count() -> int:
+            return len(
                 list(
                     isolated_db_session.scalars(
                         select(EscalationCase).where(
@@ -536,8 +529,27 @@ async def test_approved_return_rejection_workflow_skips_auth_and_escalates_safel
                     ).all()
                 )
             )
-            == 1
+
+        assert _escalation_count() == 0
+        assert (
+            isolated_db_session.scalar(
+                select(func.count(RefundTransaction.id)).where(
+                    RefundTransaction.workflow_id == paused.thread_id
+                )
+            )
+            == 0
         )
+
+        # Repeated approval attempt must fail closed without execution or escalation
+        with pytest.raises(BusinessRuleViolationError, match="status 'approved'"):
+            await wf.approve_workflow_and_resume(
+                paused.thread_id,
+                reviewer=_reviewer("rev_ret_rej_2"),
+                context=_ctx(customer.id),
+            )
+        assert pay_gw.execute_calls == 0
+        assert ship_gw.pickup_calls == 0
+        assert _escalation_count() == 0
 
 
 @pytest.mark.anyio

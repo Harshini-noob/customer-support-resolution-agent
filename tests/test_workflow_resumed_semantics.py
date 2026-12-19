@@ -347,7 +347,7 @@ async def test_approval_resume_completed_and_escalated_both_report_true(
         wf_esc, _ = _make_wf(
             isolated_db_session,
             order_id=o2.id,
-            res_agent=_StubRes(o2.id, ResolutionType.RETURN_REJECTION),
+            res_agent=_StubRes(o2.id, ResolutionType.REPLACEMENT),  # still escalates after approval
             saver=saver,
         )
         paused_esc = await wf_esc.start_workflow(

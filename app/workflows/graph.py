@@ -202,6 +202,12 @@ def route_after_execution(state: SupportWorkflowState) -> str:
         return WorkflowRoute.FAIL.value
     if state.get("workflow_status") == WorkflowStatus.ESCALATED.value:
         return WorkflowRoute.ESCALATE.value
+    if (
+        state.get("workflow_status") == WorkflowStatus.COMPLETED.value
+        and state.get("execution_result") is None
+    ):
+        # Approved non-executable decision (return_rejection) finalized without execution.
+        return WorkflowRoute.END.value
     if state.get("execution_result") is None:
         return WorkflowRoute.FAIL.value
     return WorkflowRoute.VERIFY.value
@@ -305,6 +311,7 @@ def build_support_workflow_graph(
                 WorkflowRoute.FAIL.value: "failure_node",
                 WorkflowRoute.ESCALATE.value: "escalation_node",
                 WorkflowRoute.VERIFY.value: "verification_node",
+                WorkflowRoute.END.value: END,
             },
         )
         builder.add_edge("verification_node", END)

@@ -432,6 +432,70 @@ class HumanApprovalService(BaseService):
         )
         return auth
 
+    def finalize_approved_rejection(
+        self,
+        approval_id: str,
+        *,
+        customer_id: int,
+        workflow_id: str,
+        proposal: ResolutionProposal,
+        now: datetime | None = None,
+    ) -> ApprovalRequestRecord:
+        """Consume an APPROVED return_rejection decision exactly once, with no execution.
+
+        A rejection has no external side effect, so no ExecutionAuthorization is issued.
+        The same fail-closed checks as ``authorize_from_approved_record`` apply (scope,
+        workflow binding, fingerprint, APPROVED, unconsumed, unexpired, matching type) so
+        an approval can never be replayed or applied to a modified proposal.
+        """
+        current = _to_utc(now or datetime.now(UTC))
+        record = self._get_scoped_record(approval_id, customer_id, for_update=True)
+
+        if record.workflow_id != workflow_id:
+            raise OwnershipError("ApprovalRequest", approval_id)
+        if (
+            proposal.resolution_type != ResolutionType.RETURN_REJECTION
+            or record.resolution_type != ResolutionType.RETURN_REJECTION.value
+        ):
+            raise BusinessRuleViolationError(
+                "Only an approved return_rejection decision can be finalized without execution."
+            )
+        expected_fp = compute_proposal_fingerprint(
+            proposal, customer_id=customer_id, workflow_id=workflow_id
+        )
+        if not hmac.compare_digest(record.proposal_fingerprint, expected_fp):
+            raise BusinessRuleViolationError(
+                "Proposal fingerprint does not match the approved record."
+            )
+        if record.status != ApprovalStatus.APPROVED:
+            raise BusinessRuleViolationError(
+                f"Approval '{approval_id}' is not approved (status={record.status.value})."
+            )
+        if record.consumed_at is not None:
+            raise BusinessRuleViolationError(
+                f"Approval '{approval_id}' has already been consumed."
+            )
+        if current >= _to_utc(record.expires_at):
+            record.status = ApprovalStatus.EXPIRED
+            self.session.flush()
+            raise BusinessRuleViolationError(f"Approval '{approval_id}' has expired.")
+
+        record.consumed_at = current
+        self.session.flush()
+        self._audit.record_event(
+            workflow_id=workflow_id,
+            customer_id=customer_id,
+            event_type="return_rejection_finalized",
+            actor_type="system",
+            actor_id=record.reviewer_id,
+            proposal_fingerprint=expected_fp,
+            metadata={
+                "approval_id": record.approval_id,
+                "policy_ids": list(proposal.applicable_policy_ids),
+            },
+        )
+        return ApprovalRequestRecord.model_validate(record)
+
     def expire_stale_approvals(self, *, now: datetime | None = None) -> int:
         """Expire all PENDING approval records past their expires_at timestamp."""
         current = _to_utc(now or datetime.now(UTC))

@@ -298,6 +298,17 @@ class ApprovalNodesMixin:
                 "updated_at": _now_iso(),
             }
 
+        if (
+            res_result.proposal.resolution_type == ResolutionType.RETURN_REJECTION
+            and state.get("approval_id")
+            and self._approval_service is not None
+        ):
+            finalized = self._finalize_approved_rejection(
+                state, context=context, res_result=res_result, seq=seq, errors=errors
+            )
+            if finalized is not None:
+                return finalized
+
         if res_result.proposal.resolution_type not in WORKFLOW_EXECUTABLE_RESOLUTION_TYPES:
             action_type = res_result.proposal.resolution_type.value
             errors.append(
@@ -508,6 +519,77 @@ class ApprovalNodesMixin:
             "workflow_status": WorkflowStatus.RUNNING.value,
             "node_sequence": seq,
             "updated_at": _now_iso(),
+        }
+
+    def _finalize_approved_rejection(
+        self,
+        state: SupportWorkflowState,
+        *,
+        context: TrustedCustomerContext,
+        res_result: ResolutionAgentResult,
+        seq: list[str],
+        errors: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        """Complete a reviewer-approved return_rejection without any external execution.
+
+        Returns None when the approval cannot be verified so the caller falls back to the
+        existing fail-safe escalation path.
+        """
+        assert self._approval_service is not None
+        assert res_result.proposal is not None
+        approval_id = str(state["approval_id"])
+        try:
+            with self._approval_service.transaction():
+                self._approval_service.finalize_approved_rejection(
+                    approval_id,
+                    customer_id=context.customer_id,
+                    workflow_id=state["thread_id"],
+                    proposal=res_result.proposal,
+                )
+        except ServiceError as exc:
+            errors.append(
+                WorkflowErrorRecord(
+                    stage=WorkflowStage.EXECUTION,
+                    code=exc.error_code,
+                    message=exc.message,
+                    retryable=False,
+                ).model_dump(mode="json")
+            )
+            log_event(
+                logging.getLogger(__name__),
+                logging.WARNING,
+                "return_rejection.finalize_failed",
+                "Approved return_rejection could not be finalized; escalating.",
+                attributes={"approval_id": approval_id, "error_code": exc.error_code},
+            )
+            return None
+
+        proposal = res_result.proposal
+        now = _now_iso()
+        log_event(
+            logging.getLogger(__name__),
+            logging.INFO,
+            "return_rejection.finalized",
+            "Finalized reviewer-approved return rejection without execution.",
+            attributes={"approval_id": approval_id},
+        )
+        return {
+            "approval_status": ApprovalStatus.APPROVED.value,
+            "escalation_reason": None,
+            "current_stage": WorkflowStage.COMPLETED.value,
+            "workflow_status": WorkflowStatus.COMPLETED.value,
+            "node_sequence": seq,
+            "errors": errors,
+            "updated_at": now,
+            "completion_metadata": {
+                "completed_at": now,
+                "outcome": "return_rejection_finalized",
+                "approval_id": approval_id,
+                "customer_explanation": proposal.rejection_or_escalation_reason
+                or proposal.explanation,
+                "policy_ids": list(proposal.applicable_policy_ids),
+                "executed": False,
+            },
         }
 
     async def verification_node(

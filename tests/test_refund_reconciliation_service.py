@@ -512,3 +512,70 @@ async def test_verification_node_reconciles_succeeded_and_skips_pending_or_unkno
         session.close()
         if cust_id and order_id:
             _cleanup(cust_id=cust_id, order_id=order_id, thread_ids=t_ids)
+
+
+def test_partial_refund_reconciliation_does_not_create_return_record_or_block_other_items(
+    isolated_db_session: Session,
+) -> None:
+    """Payment refunds are tracked in refund_transactions/refunded_order_items, never as a
+    physical Return. Creating a COMPLETED Return here would make ReturnEligibilityService
+    report RETURN_ALREADY_COMPLETED and wrongly block a later refund of a different item."""
+    from app.db.models import Return
+    from app.schemas.refund import RefundItemRequest, RefundProposalStatus
+
+    session = isolated_db_session
+    cust = Customer(name="Recon Return", email=f"recon.ret.{uuid.uuid4().hex[:8]}@example.com")
+    session.add(cust)
+    session.flush()
+    order = Order(
+        customer_id=cust.id,
+        status=OrderStatus.DELIVERED,
+        currency="INR",
+        total_amount_minor=30000,
+        delivered_at=datetime.now(UTC) - timedelta(days=3),
+    )
+    session.add(order)
+    session.flush()
+    item_a = OrderItem(order_id=order.id, product_id="SKU-A", product_name="Cable",
+                       quantity=1, unit_price_minor=10000)
+    item_b = OrderItem(order_id=order.id, product_id="SKU-B", product_name="Hub",
+                       quantity=1, unit_price_minor=20000)
+    payment = Payment(order_id=order.id, amount_minor=30000, refunded_amount_minor=0,
+                      currency="INR", status=PaymentStatus.CAPTURED,
+                      provider_reference=f"pay_rr_{uuid.uuid4().hex[:10]}")
+    session.add_all([item_a, item_b, payment])
+    session.flush()
+
+    recon = RefundReconciliationService(session)
+    res = recon.reconcile_refund(
+        payment_id=payment.id,
+        order_id=order.id,
+        customer_id=cust.id,
+        workflow_id=f"wf_rr_{uuid.uuid4().hex[:8]}",
+        provider_refund_reference=f"rf_{uuid.uuid4().hex[:10]}",
+        idempotency_key=f"idem_{uuid.uuid4().hex[:10]}",
+        amount_minor=10000,
+        currency="INR",
+        verification_status=VerificationOutcomeStatus.SUCCEEDED,
+        refunded_items=[RefundItemRequest(order_item_id=item_a.id, quantity=1)],
+    )
+    assert res.payment_status == PaymentStatus.PARTIALLY_REFUNDED
+    assert session.scalars(select(Return).where(Return.order_id == order.id)).all() == []
+
+    repos = create_repository_bundle(session)
+    eligibility = ReturnEligibilityService(repos).evaluate_return_eligibility(cust.id, order.id)
+    assert eligibility.eligible is True
+
+    remaining = RefundCalculationService(repos).propose_refund(
+        cust.id,
+        order.id,
+        [RefundItemRequest(order_item_id=item_b.id, quantity=1)],
+    )
+    assert remaining.proposal_status == RefundProposalStatus.PROPOSED
+    assert remaining.proposed_refund_minor == 20000
+
+    # Re-refunding the already-refunded item is rejected (repeat-item protection).
+    with pytest.raises(BusinessRuleViolationError):
+        RefundCalculationService(repos).propose_refund(
+            cust.id, order.id, [RefundItemRequest(order_item_id=item_a.id, quantity=1)]
+        )
