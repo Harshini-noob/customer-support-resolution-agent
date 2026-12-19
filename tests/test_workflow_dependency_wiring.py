@@ -286,8 +286,8 @@ def test_http_reviewer_approve_executes_via_mock_payment_provider(
     app.dependency_overrides[get_db] = _override_db
     try:
         with TestClient(app) as client:
-            import asyncio
-
+            # Run the setup on the TestClient's own event loop so it shares the
+            # lifespan-managed checkpointer pool exactly like a real request would.
             async def _start() -> str:
                 async for svc in get_support_workflow_service(db_session):
                     res = await svc.start_workflow(
@@ -306,7 +306,7 @@ def test_http_reviewer_approve_executes_via_mock_payment_provider(
                     return res.thread_id
                 raise AssertionError("get_support_workflow_service yielded nothing")
 
-            thread_id = asyncio.run(_start())
+            thread_id = client.portal.call(_start)
 
             headers = {"Authorization": f"Bearer {rev_token}"}
             resp = client.post(

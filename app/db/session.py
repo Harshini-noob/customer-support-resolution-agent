@@ -8,12 +8,22 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import settings
 
 
+def _normalize_drivername(drivername: str | None) -> str:
+    """Map platform-style schemes (postgres://, postgresql://) onto the installed psycopg 3 driver."""
+    if not drivername or drivername in ("postgres", "postgresql"):
+        return "postgresql+psycopg"
+    return drivername
+
+
 def build_database_url() -> URL:
     """Build a SQLAlchemy URL using URL.create() without unsafe string interpolation."""
     if settings.DATABASE_URL is not None:
-        parsed = make_url(settings.DATABASE_URL.get_secret_value())
+        raw = settings.DATABASE_URL.get_secret_value().strip()
+        if raw.startswith("postgres://"):
+            raw = "postgresql://" + raw[len("postgres://"):]
+        parsed = make_url(raw)
         return URL.create(
-            drivername=parsed.drivername or "postgresql+psycopg",
+            drivername=_normalize_drivername(parsed.drivername),
             username=parsed.username,
             password=parsed.password,
             host=parsed.host or settings.POSTGRES_HOST,

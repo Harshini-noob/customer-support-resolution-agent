@@ -190,6 +190,7 @@ def test_postgres_backend_allows_multi_worker_deployment() -> None:
         WORKFLOW_CHECKPOINT_BACKEND="postgres",
         AUTH_JWT_SECRET="s3cr3t-prod-signing-key-with-more-than-32-bytes!",
         POSTGRES_PASSWORD="strong-db-pass-987654",
+        METRICS_BEARER_TOKEN="metrics-scrape-token-with-enough-entropy-1234",
     )
     validate_runtime_deployment(
         cfg,
@@ -248,3 +249,40 @@ async def test_migrate_sqlite_checkpoints_dry_run_and_apply_is_idempotent(
             cleanup_db.execute(
                 text("DELETE FROM workflows WHERE thread_id = :t"), {"t": tid}
             )
+
+
+def test_shared_checkpointer_pool_is_only_reused_on_its_owning_event_loop() -> None:
+    """psycopg async pools hold loop-bound locks: a second event loop must get a scoped pool."""
+    import asyncio
+
+    from app.workflows import checkpointer as ckpt
+
+    async def _init() -> object:
+        return await ckpt.init_app_checkpointer(
+            Settings(WORKFLOW_CHECKPOINT_BACKEND="postgres")
+        )
+
+    owner_loop = asyncio.new_event_loop()
+    try:
+        shared = owner_loop.run_until_complete(_init())
+        assert shared is not None
+
+        async def _same_loop() -> object:
+            return ckpt.get_app_checkpointer()
+
+        assert owner_loop.run_until_complete(_same_loop()) is shared
+
+        async def _other_loop() -> tuple[object, bool]:
+            assert ckpt.get_app_checkpointer() is None
+            async with ckpt.open_workflow_checkpointer() as scoped:
+                tid = f"pg_ckpt_loop_{uuid.uuid4().hex}"
+                await scoped.aget_tuple({"configurable": {"thread_id": tid, "checkpoint_ns": ""}})
+                return scoped, scoped is shared
+
+        scoped, reused = asyncio.run(_other_loop())
+        assert scoped is not None
+        assert reused is False
+    finally:
+        owner_loop.run_until_complete(ckpt.close_app_checkpointer())
+        owner_loop.close()
+    assert ckpt.get_app_checkpointer() is None

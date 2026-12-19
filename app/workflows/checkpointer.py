@@ -26,6 +26,7 @@ from app.db.session import build_database_url
 
 _app_checkpointer: BaseCheckpointSaver[Any] | None = None
 _app_pool: AsyncConnectionPool[Any] | ConnectionPool[Any] | None = None
+_app_loop: asyncio.AbstractEventLoop | None = None
 
 
 def _normalize_host(host: str | None) -> str | None:
@@ -47,7 +48,10 @@ def _url_from_settings(cfg: Settings):
     from sqlalchemy.engine import make_url
 
     if cfg.DATABASE_URL is not None:
-        parsed = make_url(cfg.DATABASE_URL.get_secret_value())
+        raw = cfg.DATABASE_URL.get_secret_value().strip()
+        if raw.startswith("postgres://"):
+            raw = "postgresql://" + raw[len("postgres://"):]
+        parsed = make_url(raw)
         return URL.create(
             drivername="postgresql",
             username=parsed.username or cfg.POSTGRES_USER,
@@ -182,6 +186,65 @@ class _ThreadPoolPostgresCheckpointer(BaseCheckpointSaver[Any]):
         await asyncio.to_thread(self._saver.delete_thread, thread_id)
 
 
+def _checkpoint_connection_kwargs() -> dict[str, Any]:
+    # autocommit + dict_row + prepare_threshold=0 are required by the LangGraph Postgres saver.
+    return {
+        "autocommit": True,
+        "prepare_threshold": 0,
+        "row_factory": dict_row,
+        "connect_timeout": 5,
+    }
+
+
+async def _open_checkpointer_pool(
+    dsn: str, *, min_size: int, max_size: int, setup: bool
+) -> tuple[BaseCheckpointSaver[Any], AsyncConnectionPool[Any] | ConnectionPool[Any]]:
+    """Open a psycopg pool plus LangGraph saver; the caller owns closing the pool."""
+    if _is_windows_proactor_loop():
+        sync_pool: ConnectionPool[Any] = ConnectionPool(
+            conninfo=dsn,
+            min_size=min_size,
+            max_size=max_size,
+            timeout=10.0,
+            kwargs=_checkpoint_connection_kwargs(),
+            open=False,
+        )
+        await asyncio.to_thread(sync_pool.open, True, 10.0)
+        try:
+            wrapper = _ThreadPoolPostgresCheckpointer(sync_pool)
+            if setup:
+                await asyncio.to_thread(wrapper.setup)
+        except BaseException:
+            await asyncio.to_thread(sync_pool.close)
+            raise
+        return wrapper, sync_pool
+
+    async_pool: AsyncConnectionPool[Any] = AsyncConnectionPool(
+        conninfo=dsn,
+        min_size=min_size,
+        max_size=max_size,
+        timeout=10.0,
+        kwargs=_checkpoint_connection_kwargs(),
+        open=False,
+    )
+    await async_pool.open(wait=True, timeout=10.0)
+    try:
+        saver = AsyncPostgresSaver(async_pool)
+        if setup:
+            await saver.setup()
+    except BaseException:
+        await async_pool.close()
+        raise
+    return saver, async_pool
+
+
+async def _close_pool(pool: AsyncConnectionPool[Any] | ConnectionPool[Any]) -> None:
+    if isinstance(pool, AsyncConnectionPool):
+        await pool.close()
+    else:
+        await asyncio.to_thread(pool.close)
+
+
 @asynccontextmanager
 async def open_postgres_checkpointer(
     conninfo: str | None = None,
@@ -190,51 +253,18 @@ async def open_postgres_checkpointer(
     max_size: int | None = None,
     setup: bool = True,
 ) -> AsyncIterator[BaseCheckpointSaver[Any]]:
-    """Open a pooled PostgreSQL LangGraph checkpointer safe for multi-worker deployments."""
+    """Open a scoped, pooled PostgreSQL LangGraph checkpointer (closed on exit)."""
     dsn = conninfo or build_postgres_checkpointer_conninfo()
-    pool_min = (
-        settings.WORKFLOW_CHECKPOINT_POOL_MIN_SIZE if min_size is None else min_size
+    saver, pool = await _open_checkpointer_pool(
+        dsn,
+        min_size=settings.WORKFLOW_CHECKPOINT_POOL_MIN_SIZE if min_size is None else min_size,
+        max_size=settings.WORKFLOW_CHECKPOINT_POOL_MAX_SIZE if max_size is None else max_size,
+        setup=setup,
     )
-    pool_max = (
-        settings.WORKFLOW_CHECKPOINT_POOL_MAX_SIZE if max_size is None else max_size
-    )
-    conn_kwargs: dict[str, Any] = {
-        "autocommit": True,
-        "prepare_threshold": 0,
-        "row_factory": dict_row,
-        "connect_timeout": 5,
-    }
-
-    if _is_windows_proactor_loop():
-        pool = ConnectionPool(
-            conninfo=dsn,
-            min_size=pool_min,
-            max_size=pool_max,
-            timeout=10.0,
-            kwargs=conn_kwargs,
-            open=False,
-        )
-        await asyncio.to_thread(pool.open, True, 10.0)
-        try:
-            wrapper = _ThreadPoolPostgresCheckpointer(pool)
-            if setup:
-                await asyncio.to_thread(wrapper.setup)
-            yield wrapper
-        finally:
-            await asyncio.to_thread(pool.close)
-        return
-
-    async with AsyncConnectionPool(
-        conninfo=dsn,
-        min_size=pool_min,
-        max_size=pool_max,
-        kwargs=conn_kwargs,
-        open=True,
-    ) as pool:
-        saver = AsyncPostgresSaver(pool)
-        if setup:
-            await saver.setup()
+    try:
         yield saver
+    finally:
+        await _close_pool(pool)
 
 
 @asynccontextmanager
@@ -250,77 +280,64 @@ async def open_sqlite_checkpointer(
 
 
 async def init_app_checkpointer(cfg: Settings | None = None) -> BaseCheckpointSaver[Any] | None:
-    """Initialize a process-shared PostgreSQL checkpointer pool during FastAPI lifespan."""
-    global _app_checkpointer, _app_pool
+    """Initialize the process-shared PostgreSQL checkpointer pool during FastAPI lifespan.
+
+    The pool is bound to the event loop that created it (psycopg async pools hold
+    loop-bound locks), so it is only reused from that loop; see open_workflow_checkpointer.
+    """
+    global _app_checkpointer, _app_pool, _app_loop
     active = cfg or settings
     if active.WORKFLOW_CHECKPOINT_BACKEND != "postgres":
         return None
     if _app_checkpointer is not None:
         return _app_checkpointer
 
-    dsn = build_postgres_checkpointer_conninfo(active)
-    conn_kwargs: dict[str, Any] = {
-        "autocommit": True,
-        "prepare_threshold": 0,
-        "row_factory": dict_row,
-        "connect_timeout": 5,
-    }
-
-    if _is_windows_proactor_loop():
-        pool = ConnectionPool(
-            conninfo=dsn,
-            min_size=active.WORKFLOW_CHECKPOINT_POOL_MIN_SIZE,
-            max_size=active.WORKFLOW_CHECKPOINT_POOL_MAX_SIZE,
-            timeout=10.0,
-            kwargs=conn_kwargs,
-            open=False,
-        )
-        await asyncio.to_thread(pool.open, True, 10.0)
-        wrapper = _ThreadPoolPostgresCheckpointer(pool)
-        await asyncio.to_thread(wrapper.setup)
-        _app_pool = pool
-        _app_checkpointer = wrapper
-        return wrapper
-
-    apool = AsyncConnectionPool(
-        conninfo=dsn,
+    saver, pool = await _open_checkpointer_pool(
+        build_postgres_checkpointer_conninfo(active),
         min_size=active.WORKFLOW_CHECKPOINT_POOL_MIN_SIZE,
         max_size=active.WORKFLOW_CHECKPOINT_POOL_MAX_SIZE,
-        kwargs=conn_kwargs,
-        open=False,
+        setup=active.WORKFLOW_CHECKPOINT_AUTO_SETUP,
     )
-    await apool.open(wait=True)
-    saver = AsyncPostgresSaver(apool)
-    await saver.setup()
-    _app_pool = apool
+    _app_pool = pool
     _app_checkpointer = saver
+    _app_loop = asyncio.get_running_loop()
     return saver
 
 
 def get_app_checkpointer() -> BaseCheckpointSaver[Any] | None:
-    """Return the lifespan-managed checkpointer pool when active."""
+    """Return the lifespan-managed checkpointer when called from its owning event loop."""
+    if _app_checkpointer is None:
+        return None
+    try:
+        current = asyncio.get_running_loop()
+    except RuntimeError:
+        current = None
+    if current is not None and current is not _app_loop:
+        return None
     return _app_checkpointer
 
 
 async def close_app_checkpointer() -> None:
     """Close the process-shared PostgreSQL checkpointer pool on shutdown."""
-    global _app_checkpointer, _app_pool
+    global _app_checkpointer, _app_pool, _app_loop
     pool = _app_pool
     _app_checkpointer = None
     _app_pool = None
+    _app_loop = None
     if pool is None:
         return
-    if isinstance(pool, AsyncConnectionPool):
-        await pool.close()
-    else:
-        await asyncio.to_thread(pool.close)
+    await _close_pool(pool)
 
 
 @asynccontextmanager
 async def open_workflow_checkpointer(
     cfg: Settings | None = None,
 ) -> AsyncIterator[BaseCheckpointSaver[Any]]:
-    """Yield the lifespan checkpointer pool, or open a scoped one matching config."""
+    """Yield the lifespan checkpointer pool, or open a scoped one matching config.
+
+    A scoped pool is used when no shared pool exists or when running on a different
+    event loop than the one that owns it (scripts, tests using asyncio.run).
+    """
     active = cfg or settings
     shared = get_app_checkpointer()
     if shared is not None and active.WORKFLOW_CHECKPOINT_BACKEND == "postgres":
@@ -331,8 +348,30 @@ async def open_workflow_checkpointer(
             build_postgres_checkpointer_conninfo(active),
             min_size=active.WORKFLOW_CHECKPOINT_POOL_MIN_SIZE,
             max_size=active.WORKFLOW_CHECKPOINT_POOL_MAX_SIZE,
+            setup=active.WORKFLOW_CHECKPOINT_AUTO_SETUP,
         ) as saver:
             yield saver
         return
     async with open_sqlite_checkpointer(active.WORKFLOW_CHECKPOINT_DB_PATH) as saver:
         yield saver
+
+
+async def check_app_checkpointer_connection(timeout_seconds: float = 2.0) -> str:
+    """Probe the lifespan checkpointer pool: 'ok', 'unavailable' or 'not_configured'."""
+    pool = _app_pool
+    if pool is None:
+        return "not_configured"
+    try:
+        if isinstance(pool, AsyncConnectionPool):
+            async with pool.connection(timeout=timeout_seconds) as conn:
+                await asyncio.wait_for(conn.execute("SELECT 1"), timeout=timeout_seconds)
+        else:
+
+            def _probe() -> None:
+                with pool.connection(timeout=timeout_seconds) as conn:
+                    conn.execute("SELECT 1")
+
+            await asyncio.wait_for(asyncio.to_thread(_probe), timeout=timeout_seconds)
+    except Exception:  # noqa: BLE001 - readiness must never raise or leak driver details
+        return "unavailable"
+    return "ok"

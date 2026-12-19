@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     WORKFLOW_CHECKPOINT_DB_PATH: str = "data/workflows/checkpoints.db"
     WORKFLOW_CHECKPOINT_POOL_MIN_SIZE: int = 1
     WORKFLOW_CHECKPOINT_POOL_MAX_SIZE: int = 10
+    # Run LangGraph's checkpoint-table DDL when each process opens its pool. Set false in
+    # multi-worker deployments and run `python -m scripts.migrate` once instead, so
+    # concurrent workers never race on the checkpoint migrations table.
+    WORKFLOW_CHECKPOINT_AUTO_SETUP: bool = True
     WORKFLOW_MAX_INVESTIGATION_RETRIES: int = 1
     WORKFLOW_MAX_POLICY_RETRIES: int = 1
     WORKFLOW_MAX_GRAPH_STEPS: int = 15
@@ -94,6 +98,18 @@ class Settings(BaseSettings):
     AUTH_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
     AUTH_COOKIE_SECURE: bool | None = None
     AUTH_COOKIE_TRUSTED_ORIGINS: list[str] = []
+    # Failed-login throttling per client address + email (0 disables).
+    AUTH_LOGIN_MAX_FAILED_ATTEMPTS: int = 5
+    AUTH_LOGIN_LOCKOUT_SECONDS: float = 900.0
+
+    # HTTP hardening
+    MAX_REQUEST_BODY_BYTES: int = 1_048_576
+    SECURITY_HEADERS_ENABLED: bool = True
+    # When set, GET /metrics requires "Authorization: Bearer <token>".
+    METRICS_BEARER_TOKEN: SecretStr | None = None
+    # Production refuses an unauthenticated /metrics unless this is explicitly true
+    # (e.g. when /metrics is only reachable on a private network).
+    METRICS_ALLOW_UNAUTHENTICATED: bool = False
 
     model_config = SettingsConfigDict(
         env_file=".env",
