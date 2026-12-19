@@ -10,6 +10,7 @@ from app.api.routes.customer import router as customer_router
 from app.api.routes.health import router as health_router
 from app.api.routes.reviewer import router as reviewer_router
 from app.core.config import settings
+from app.core.security import SecurityHeadersMiddleware, metrics_request_authorized
 from app.core.deployment import (
     detect_configured_worker_count,
     get_checkpoint_backend_type,
@@ -59,7 +60,10 @@ app = FastAPI(
     description="AI-powered customer support resolution system.",
     debug=settings.DEBUG,
     lifespan=lifespan,
+    max_body_size=settings.MAX_REQUEST_BODY_BYTES,
 )
+if settings.SECURITY_HEADERS_ENABLED:
+    app.add_middleware(SecurityHeadersMiddleware)
 
 
 @app.middleware("http")
@@ -81,10 +85,16 @@ async def correlation_context_middleware(request: Request, call_next) -> Respons
 
 
 @app.get("/metrics", include_in_schema=False)
-def prometheus_metrics() -> Response:
-    """Expose Prometheus runtime metrics when enabled."""
+def prometheus_metrics(request: Request) -> Response:
+    """Expose Prometheus runtime metrics when enabled (optionally bearer-protected)."""
     if not get_metrics().enabled:
         raise HTTPException(status_code=404, detail="Metrics are disabled.")
+    if not metrics_request_authorized(request.headers.get("authorization")):
+        raise HTTPException(
+            status_code=401,
+            detail="Metrics authentication required.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     payload, content_type = generate_metrics_exposition()
     return Response(content=payload, media_type=content_type)
 

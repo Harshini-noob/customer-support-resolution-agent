@@ -43,6 +43,7 @@ def _valid_prod_settings(**overrides) -> Settings:
         DATABASE_URL=None,
         WORKFLOW_CHECKPOINT_BACKEND="sqlite",
         WORKFLOW_CHECKPOINT_DB_PATH="data/workflows/checkpoints.db",
+        METRICS_BEARER_TOKEN=SecretStr("metrics-scrape-token-0123456789"),
     )
     defaults.update(overrides)
     return Settings(**defaults)
@@ -203,3 +204,63 @@ async def test_sqlite_checkpointer_lifecycle_opens_and_closes_cleanly(
         assert ckpt_file.exists()
         tup = await saver.aget_tuple({"configurable": {"thread_id": "nonexistent_t5"}})
         assert tup is None
+
+
+@pytest.mark.parametrize(
+    ("overrides", "expected"),
+    [
+        ({"AUTH_COOKIE_SECURE": False}, "AUTH_COOKIE_SECURE must not be false"),
+        (
+            {"AUTH_COOKIE_TRUSTED_ORIGINS": ["http://shop.example.com"]},
+            "must use https://",
+        ),
+        (
+            {"LLM_PROVIDER": "groq", "GROQ_API_KEY": None},
+            "GROQ_API_KEY must be configured",
+        ),
+        (
+            {"LLM_PROVIDER": "groq", "GROQ_API_KEY": SecretStr("your_groq_api_key_here")},
+            "GROQ_API_KEY must be configured",
+        ),
+        ({"METRICS_BEARER_TOKEN": None}, "METRICS_BEARER_TOKEN must be set"),
+        (
+            {
+                "POSTGRES_PASSWORD": None,
+                "DATABASE_URL": SecretStr("postgresql+psycopg://u:changeme@db:5432/resolveai"),
+            },
+            "weak default password",
+        ),
+        (
+            {
+                "POSTGRES_PASSWORD": None,
+                "DATABASE_URL": SecretStr("postgresql+psycopg://u@db:5432/resolveai"),
+            },
+            "must include a database password",
+        ),
+    ],
+)
+def test_extended_production_guardrails_fail_closed(overrides, expected) -> None:
+    with pytest.raises(DeploymentGuardrailError) as exc_info:
+        validate_runtime_deployment(_valid_prod_settings(**overrides), env={}, argv=["uvicorn"])
+    assert expected in str(exc_info.value)
+    assert "changeme" not in str(exc_info.value)
+
+
+def test_extended_production_guardrails_accept_hardened_configuration() -> None:
+    validate_runtime_deployment(
+        _valid_prod_settings(
+            AUTH_COOKIE_TRUSTED_ORIGINS=["https://support.example.com"],
+            LLM_PROVIDER="groq",
+            GROQ_API_KEY=SecretStr("gsk_live_example_key_value_123"),
+            POSTGRES_PASSWORD=None,
+            DATABASE_URL=SecretStr("postgresql+psycopg://u:Very-Strong-Pw-42@db:5432/resolveai"),
+        ),
+        env={},
+        argv=["uvicorn"],
+    )
+    # Private-network metrics may be explicitly allowed without a token.
+    validate_runtime_deployment(
+        _valid_prod_settings(METRICS_BEARER_TOKEN=None, METRICS_ALLOW_UNAUTHENTICATED=True),
+        env={},
+        argv=["uvicorn"],
+    )

@@ -11,6 +11,7 @@ from app.auth.dependencies import (
 from app.auth.service import AuthenticatedPrincipal, AuthService
 from app.core.config import settings
 from app.core.exceptions import AuthConfigurationError, AuthenticationError
+from app.core.security import login_rate_limiter
 from app.schemas.auth import (
     AuthenticatedAccountResponse,
     LoginRequest,
@@ -37,16 +38,28 @@ def _to_account_response(
 @router.post("/login", response_model=LoginResponse, status_code=status.HTTP_200_OK)
 def login(
     payload: LoginRequest,
+    request: Request,
     response: Response,
     auth_service: AuthService = Depends(get_auth_service),
 ) -> LoginResponse:
     """Authenticate email/password credentials, set an HttpOnly cookie, and return a bearer token."""
+    throttle_key = login_rate_limiter.key_for(
+        request.client.host if request.client else None, str(payload.email)
+    )
+    retry_after = login_rate_limiter.retry_after_seconds(throttle_key)
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed login attempts. Please try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
     try:
         principal, issued = auth_service.authenticate_with_password(
             email=payload.email,
             password=payload.password,
         )
     except AuthenticationError as exc:
+        login_rate_limiter.record_failure(throttle_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=exc.message,
@@ -58,6 +71,7 @@ def login(
             detail="Authentication service is misconfigured.",
         ) from exc
 
+    login_rate_limiter.reset(throttle_key)
     response.set_cookie(
         key=settings.AUTH_COOKIE_NAME,
         value=issued.access_token,

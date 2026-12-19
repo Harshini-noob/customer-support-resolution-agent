@@ -5,6 +5,9 @@ import sys
 from collections.abc import Mapping, Sequence
 from typing import Final
 
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
+
 from app.auth.tokens import _resolve_signing_config
 from app.core.config import Settings, settings
 from app.core.exceptions import AuthConfigurationError
@@ -43,6 +46,8 @@ _WEAK_SECRET_EXACT: Final[frozenset[str]] = frozenset(
         "password",
         "replace_with_a_strong_random_jwt_signing_secret",
         "your_postgres_password_here",
+        "postgres",
+        "admin",
     }
 )
 
@@ -171,14 +176,58 @@ def _validate_production_settings(cfg: Settings) -> list[str]:
         else ""
     )
     if db_url:
+        try:
+            url_pw = (make_url(db_url.replace("postgres://", "postgresql://", 1)).password or "").strip()
+        except ArgumentError:
+            url_pw = ""
+            violations.append("DATABASE_URL could not be parsed.")
         if "your_postgres_password_here" in db_url.lower():
             violations.append(
                 "DATABASE_URL must not contain the example placeholder password in production."
+            )
+        elif not url_pw and not pg_pw:
+            violations.append(
+                "DATABASE_URL must include a database password in production."
+            )
+        elif _is_placeholder_secret(url_pw or pg_pw):
+            violations.append(
+                "DATABASE_URL must not use a placeholder or weak default password in production."
             )
     elif not pg_pw or _is_placeholder_secret(pg_pw):
         violations.append(
             "POSTGRES_PASSWORD (or DATABASE_URL) must be configured with a non-placeholder value in production."
         )
+
+    if cfg.AUTH_COOKIE_SECURE is False:
+        violations.append(
+            "AUTH_COOKIE_SECURE must not be false in production (session cookies require HTTPS)."
+        )
+    for origin in cfg.AUTH_COOKIE_TRUSTED_ORIGINS:
+        if not origin.strip().lower().startswith("https://"):
+            violations.append(
+                f"AUTH_COOKIE_TRUSTED_ORIGINS entries must use https:// in production (got {origin!r})."
+            )
+
+    if cfg.LLM_PROVIDER.strip().lower() == "groq" or cfg.LLM_FALLBACK_PROVIDER.strip().lower() == "groq":
+        groq_key = (
+            cfg.GROQ_API_KEY.get_secret_value().strip() if cfg.GROQ_API_KEY is not None else ""
+        )
+        if not groq_key or _is_placeholder_secret(groq_key):
+            violations.append(
+                "GROQ_API_KEY must be configured when Groq is the primary or fallback LLM provider."
+            )
+
+    if cfg.METRICS_ENABLED and not cfg.METRICS_ALLOW_UNAUTHENTICATED:
+        metrics_token = (
+            cfg.METRICS_BEARER_TOKEN.get_secret_value().strip()
+            if cfg.METRICS_BEARER_TOKEN is not None
+            else ""
+        )
+        if not metrics_token:
+            violations.append(
+                "METRICS_BEARER_TOKEN must be set in production, or set "
+                "METRICS_ALLOW_UNAUTHENTICATED=true when /metrics is only reachable on a private network."
+            )
 
     backend_mode = (cfg.WORKFLOW_CHECKPOINT_BACKEND or "postgres").strip().lower()
     if backend_mode == "sqlite":
